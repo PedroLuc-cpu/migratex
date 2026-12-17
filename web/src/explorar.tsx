@@ -1,3 +1,14 @@
+import {
+  Tabs,
+  Tab,
+  TextField,
+  TableContainer,
+  Table,
+  TableBody,
+  TableRow,
+  TableCell,
+} from "@mui/material";
+import { SimpleTreeView, TreeItem } from "@mui/x-tree-view";
 import { desktop } from "./desktop";
 import { DadosTabela } from "./nativo";
 import { useState } from "react";
@@ -122,45 +133,67 @@ export default function Explorar() {
             selecionar(undefined);
           }}
         />
-        <label>
-          Filtrar objetos
-          <input value={filtro} onChange={(e) => filtrar(e.target.value)} />
-        </label>
+        <TextField
+          label="Filtrar objetos"
+          value={filtro}
+          onChange={(e) => filtrar(e.target.value)}
+        />
+
         <Button onClick={() => ver("Diagrama")}>Diagrama</Button>
       </div>
       <Retorno q={q} />
       <div className="arvore">
         <section>
           <h2>Schemas</h2>
-          {[...new Set(lista.map((x) => x.Esquema))].map((n) => (
-            <details key={n} open>
-              <summary>{n}</summary>
-              {[
-                ...new Set(
-                  lista.filter((x) => x.Esquema === n).map((x) => x.Tipo),
-                ),
-              ].map((tipo) => (
-                <details key={tipo} open={tipo === "Tabela"}>
-                  <summary>{tipo}</summary>
-                  {lista
-                    .filter((x) => x.Esquema === n && x.Tipo === tipo)
-                    .slice(0, 100)
-                    .map((o) => (
-                      <Button
-                        key={o.Nome}
-                        fullWidth
-                        onClick={() => {
-                          selecionar(o);
-                          ver(o.Colunas ? "Colunas" : "DDL");
-                        }}
-                      >
-                        {o.Nome}
-                      </Button>
-                    ))}
-                </details>
-              ))}
-            </details>
-          ))}
+          {!lista.length && (
+            <p>{id ? "Nenhum objeto encontrado." : "Selecione uma conexão."}</p>
+          )}
+          <SimpleTreeView
+            key={id + !!filtro + q.isSuccess}
+            aria-label="Objetos por schema"
+            defaultExpandedItems={[
+              ...new Set(
+                lista.flatMap((x) => [
+                  JSON.stringify([x.Esquema]),
+                  JSON.stringify([x.Esquema, "Tabela"]),
+                ]),
+              ),
+            ]}
+          >
+            {[...new Set(lista.map((x) => x.Esquema))].map((n) => (
+              <TreeItem itemId={JSON.stringify([n])} key={n} label={n}>
+                {[
+                  ...new Set(
+                    lista.filter((x) => x.Esquema === n).map((x) => x.Tipo),
+                  ),
+                ].map((tipo) => (
+                  <TreeItem
+                    itemId={JSON.stringify([n, tipo])}
+                    key={tipo}
+                    label={tipo}
+                  >
+                    {lista
+                      .filter((x) => x.Esquema === n && x.Tipo === tipo)
+                      .slice(0, 100)
+                      .map((o, i) => {
+                        const chave = JSON.stringify([n, tipo, o.Nome, i]);
+                        return (
+                          <TreeItem
+                            key={chave}
+                            itemId={chave}
+                            label={o.Nome}
+                            onClick={() => {
+                              selecionar(o);
+                              ver(o.Colunas?.length ? "Colunas" : "DDL");
+                            }}
+                          />
+                        );
+                      })}
+                  </TreeItem>
+                ))}
+              </TreeItem>
+            ))}
+          </SimpleTreeView>
           <p>
             Até 100 por categoria. Use o filtro para localizar outros objetos.
           </p>
@@ -174,25 +207,18 @@ export default function Explorar() {
                 {obj.Esquema}.{obj.Nome}
               </h2>
               <p>{obj.Comentario}</p>
-              <div className="acoes">
-                {desktop && obj.Tipo === "Tabela" && (
-                  <Button
-                    variant={aba === "Dados" ? "contained" : "text"}
-                    onClick={() => ver("Dados")}
-                  >
-                    Dados
-                  </Button>
-                )}
-                {Object.keys(abas).map((k) => (
-                  <Button
-                    key={k}
-                    variant={aba === k ? "contained" : "text"}
-                    onClick={() => ver(k)}
-                  >
-                    {k}
-                  </Button>
+              <Tabs
+                value={aba}
+                onChange={(_, v) => ver(v)}
+                aria-label="Detalhes do objeto"
+              >
+                {[
+                  ...(desktop && obj.Tipo === "Tabela" ? ["Dados"] : []),
+                  ...Object.keys(abas),
+                ].map((k) => (
+                  <Tab value={k} label={k} key={k} />
                 ))}
-              </div>
+              </Tabs>
               {aba === "Dados" ? (
                 <DadosTabela
                   key={JSON.stringify([id, obj.Esquema, obj.Nome])}
@@ -206,11 +232,24 @@ export default function Explorar() {
                   <Codigo texto={ddl(obj)} />
                 </>
               ) : (
-                (abas[aba as keyof typeof abas] || []).map((x) => (
-                  <div className="linha" key={x}>
-                    <code>{x}</code>
-                  </div>
-                ))
+                <TableContainer>
+                  <Table aria-label={aba}>
+                    <TableBody>
+                      {(abas[aba as keyof typeof abas] || []).map((x, i) => (
+                        <TableRow hover key={i}>
+                          <TableCell>
+                            <code>{x}</code>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                      {!abas[aba as keyof typeof abas]?.length && (
+                        <TableRow>
+                          <TableCell>Nenhum item.</TableCell>
+                        </TableRow>
+                      )}
+                    </TableBody>
+                  </Table>
+                </TableContainer>
               )}
             </>
           ) : (

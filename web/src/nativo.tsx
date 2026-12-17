@@ -1,3 +1,11 @@
+import {
+  Table,
+  TableHead,
+  TableBody,
+  TableRow,
+  TableCell,
+  TableContainer,
+} from "@mui/material";
 import { useEffect, useState } from "react";
 import { Button, Alert } from "@mui/material";
 import { useQuery } from "@tanstack/react-query";
@@ -16,7 +24,8 @@ export function Barra() {
   const [erro, falhou] = useState("");
   useEffect(() => {
     function tecla(e: KeyboardEvent) {
-      if (!e.ctrlKey || e.altKey) return;
+      if (document.querySelector('[role="dialog"]') || !e.ctrlKey || e.altKey)
+        return;
       const rota: Record<string, string> = {
         "1": "/",
         "2": "/conexoes",
@@ -182,32 +191,43 @@ export function DadosTabela({
         Somente leitura · até 50 linhas por página. Valores longos são
         abreviados. Alterações simultâneas podem mudar a ordem.
       </p>
+      {q.data && !q.data.Linhas.length && (
+        <Alert severity="info">Nenhuma linha nesta página.</Alert>
+      )}
       <div className="rolagem">
-        <table>
-          <thead>
-            <tr>
-              {q.data?.Colunas.map((c) => (
-                <th key={c}>{c}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {q.data?.Linhas.map((l, i) => (
-              <tr key={i}>
-                {l.map((v, j) => (
-                  <td key={j}>{v ?? <em>NULL</em>}</td>
+        <TableContainer>
+          <Table aria-label="Dados da tabela">
+            <TableHead>
+              <TableRow>
+                {q.data?.Colunas.map((c) => (
+                  <TableCell key={c}>{c}</TableCell>
                 ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {q.data?.Linhas.map((l, i) => (
+                <TableRow hover key={i}>
+                  {l.map((v, j) => (
+                    <TableCell key={j}>{v ?? <em>NULL</em>}</TableCell>
+                  ))}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </TableContainer>
       </div>
       <div className="linha">
-        <Button disabled={!pagina} onClick={() => virar(pagina - 1)}>
+        <Button
+          disabled={q.isFetching || !pagina}
+          onClick={() => virar(pagina - 1)}
+        >
           Anterior
         </Button>
         Página {pagina + 1}
-        <Button disabled={!q.data?.Mais} onClick={() => virar(pagina + 1)}>
+        <Button
+          disabled={q.isFetching || !q.data?.Mais}
+          onClick={() => virar(pagina + 1)}
+        >
           Próxima
         </Button>
       </div>
