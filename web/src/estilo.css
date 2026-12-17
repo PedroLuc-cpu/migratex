@@ -1,0 +1,625 @@
+* {
+  box-sizing: border-box;
+}
+[data-tema] {
+  --bg: #f6f8fa;
+  --papel: #fff;
+  --linha: #dfe5ea;
+  --tinta: #172a34;
+  --fraco: #536675;
+  --acento: #036963;
+  --suave: #e1f3f0;
+  --falha: #ad3232;
+  --atencao: #895006;
+  color: var(--tinta);
+  background: var(--bg);
+  font:
+    14px/1.55 "Inter Variable",
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  min-height: 100dvh;
+  caret-color: var(--acento);
+  scrollbar-color: var(--fraco) var(--bg);
+}
+[data-tema="escuro"] {
+  color-scheme: dark;
+  --papel: #172329;
+  --bg: #10191f;
+  --linha: #34464d;
+  --tinta: #f2f7fa;
+  --fraco: #b0c0c8;
+  --suave: #1a403d;
+  --acento: #73e1ce;
+  --falha: #ff9c95;
+  --atencao: #ffcd84;
+}
+::selection {
+  background: #a1e9de;
+  color: #103831;
+}
+a {
+  color: var(--acento);
+  text-decoration: none;
+}
+a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+button,
+select,
+input {
+  font: inherit;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+}
+button:focus-visible,
+a:focus-visible,
+input:focus,
+select:focus {
+  outline: 3px solid var(--acento);
+  outline-offset: 2px;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+h1 {
+  font-size: 26px;
+  font-weight: 660;
+  letter-spacing: -0.035em;
+}
+h2 {
+  font-size: 17px;
+  font-weight: 640;
+  letter-spacing: -0.02em;
+}
+h3 {
+  font-size: 14px;
+}
+p {
+  color: var(--fraco);
+  margin: 4px 0;
+  max-width: 74ch;
+}
+small {
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  color: var(--fraco);
+}
+.marca,
+.linha,
+header,
+.busca,
+.acoes,
+.titulo,
+nav a,
+.estado {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.marca {
+  font-size: 21px;
+  letter-spacing: -0.04em;
+  font-weight: 730;
+}
+.acesso {
+  display: grid;
+  grid-template-columns: 46% 1fr;
+  min-height: 100dvh;
+  background: var(--papel);
+}
+.arte {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 50px;
+  color: white;
+  background: #092f39;
+  overflow: hidden;
+}
+.arte > svg {
+  width: calc(100% + 100px);
+  margin: 0 -50px;
+}
+.arte p,
+.arte small {
+  color: #b2dcd9;
+}
+.arte h1 {
+  margin-top: 8px;
+  font-size: 32px;
+}
+.acesso form {
+  width: min(370px, 85%);
+  margin: auto;
+}
+.acesso form > svg {
+  color: var(--acento);
+  margin-bottom: 18px;
+}
+.acesso form .marca {
+  display: none;
+}
+.acesso label {
+  margin: 30px 0 18px;
+}
+.acesso input,
+.acesso button {
+  height: 44px;
+}
+aside {
+  width: 226px;
+  position: fixed;
+  inset: 0 auto 0 0;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--linha);
+  background: var(--papel);
+  padding: 0 13px;
+  overflow: auto;
+  z-index: 5;
+}
+aside .marca {
+  padding: 20px 12px 8px;
+}
+nav small {
+  display: block;
+  margin: 27px 13px 8px;
+  text-transform: uppercase;
+  font-size: 10.5px;
+}
+nav a {
+  font-weight: 510;
+  padding: 10px 12px;
+  color: var(--fraco);
+  border-radius: 6px;
+  line-height: 19px;
+  font-size: 13.5px;
+  margin-bottom: 3px;
+}
+nav a:hover {
+  background: var(--bg);
+  text-decoration: none;
+}
+nav a.active {
+  background: var(--suave);
+  color: var(--acento);
+  font-weight: 650;
+}
+footer {
+  margin-top: auto;
+  border-top: 1px solid var(--linha);
+  padding: 17px 10px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  font-size: 13px;
+}
+footer span {
+  color: var(--fraco);
+  grid-column: 1;
+}
+footer button {
+  grid-column: 2;
+  grid-row: 1/3;
+}
+.conteudo {
+  margin-left: 226px;
+}
+header {
+  border-bottom: 1px solid var(--linha);
+  background: var(--papel);
+  color: var(--fraco);
+  height: 64px;
+  padding: 0 3.5%;
+  font-size: 13px;
+}
+header b {
+  color: var(--tinta);
+  font-weight: 550;
+}
+.menu,
+.busca {
+  background: none;
+  border: 0;
+}
+.menu {
+  display: none;
+}
+.busca {
+  margin-left: auto;
+  border: 1px solid var(--linha);
+  padding: 7px 14px;
+  border-radius: 7px;
+  min-width: 184px;
+}
+main {
+  padding: 32px 3.5% 72px;
+  max-width: 1550px;
+  margin: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 21px;
+}
+section,
+.painel {
+  border: 1px solid var(--linha);
+  border-radius: 10px;
+  background: var(--papel);
+  padding: 20px;
+  min-width: 0;
+  overflow: auto;
+}
+.titulo,
+.linha {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.linha {
+  border-bottom: 1px solid var(--linha);
+  padding: 13px 0;
+}
+.linha:last-child {
+  border: 0;
+}
+.acoes {
+  flex-wrap: wrap;
+  margin: 15px 0;
+  align-items: flex-end;
+}
+.acoes > * {
+  max-width: 100%;
+}
+.acoes label {
+  flex: 1;
+  min-width: min(155px, 100%);
+}
+.acoes button {
+  min-height: 39px;
+}
+label {
+  font-size: 13px;
+  font-weight: 550;
+  display: block;
+}
+input:not([type="checkbox"]),
+select {
+  width: 100%;
+  font-weight: 430;
+  font-size: 14px;
+  background: var(--papel);
+  border: 1px solid var(--linha);
+  border-radius: 6px;
+  padding: 9px 11px;
+  min-height: 40px;
+}
+label input,
+label select {
+  margin-top: 5px;
+}
+.campos,
+.dupla,
+.arvore,
+.metricas {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.arvore {
+  grid-template-columns: 260px minmax(0, 1fr);
+}
+.metricas {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  padding: 22px 0;
+}
+.metricas > div {
+  padding: 0 22px;
+  border-left: 1px solid var(--linha);
+  color: var(--fraco);
+  font-size: 13px;
+}
+.metricas > div:first-child {
+  border: 0;
+}
+.metricas b {
+  display: block;
+  font-size: 30px;
+  line-height: 1.45;
+  color: var(--tinta);
+  letter-spacing: -0.03em;
+}
+.estado {
+  display: inline-flex;
+  font-size: 13px;
+  gap: 7px;
+  font-weight: 550;
+  white-space: nowrap;
+  color: var(--fraco);
+}
+.estado:before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.ok {
+  color: var(--acento);
+}
+.ruim {
+  color: var(--falha);
+}
+.atencao {
+  color: var(--atencao);
+}
+.vazio {
+  text-align: center;
+  padding: 56px 10px;
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+}
+.vazio svg {
+  color: var(--acento);
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  text-align: left;
+  font-size: 13px;
+}
+th,
+td {
+  border-bottom: 1px solid var(--linha);
+  padding: 12px 10px;
+  white-space: nowrap;
+}
+th {
+  font-weight: 550;
+  color: var(--fraco);
+  background: var(--bg);
+}
+tr:last-child td {
+  border: 0;
+}
+code,
+pre {
+  font:
+    13px/1.6 Consolas,
+    monospace;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+pre {
+  padding: 14px;
+  background: var(--bg);
+  max-height: 450px;
+  overflow: auto;
+}
+.hljs-keyword,
+.hljs-type {
+  color: var(--acento);
+  font-weight: bold;
+}
+.hljs-string {
+  color: var(--atencao);
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 8px 0;
+}
+details {
+  margin: 10px 0;
+}
+.arvore section:first-child {
+  max-height: 70vh;
+}
+.arvore button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.MuiDialogContent-root label {
+  margin-top: 16px;
+}
+.MuiAlert-root {
+  margin: 10px 0;
+}
+.MuiDataGrid-root {
+  --DataGrid-t-color-border-base: var(--linha);
+}
+.react-flow__node {
+  font-size: 12px;
+}
+@media (max-width: 1000px) {
+  .conteudo {
+    margin-left: 0;
+  }
+  aside {
+    display: none;
+  }
+  aside.aberto {
+    display: flex;
+  }
+  .menu {
+    display: block;
+  }
+  .fundo {
+    position: fixed;
+    inset: 0;
+    background: #00182077;
+    border: 0;
+    z-index: 4;
+  }
+  .metricas {
+    grid-template-columns: repeat(2, 1fr);
+    row-gap: 20px;
+  }
+  .metricas > div:nth-child(3) {
+    border: 0;
+  }
+}
+@media (max-width: 700px) {
+  .arte,
+  .busca span,
+  header > span,
+  header > svg,
+  .acesso form > svg {
+    display: none;
+  }
+  .acesso {
+    grid-template-columns: 1fr;
+  }
+  .acesso form .marca {
+    display: flex;
+    margin-bottom: 60px;
+  }
+  .busca {
+    min-width: 0;
+    border: none;
+    padding: 7px;
+  }
+  .campos,
+  .arvore,
+  .dupla {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .metricas > div {
+    padding: 0 12px;
+  }
+  .arvore section:first-child {
+    max-height: 285px;
+  }
+  main {
+    padding: 22px 14px 60px;
+    gap: 15px;
+  }
+  section {
+    padding: 15px;
+  }
+  .titulo {
+    align-items: flex-start;
+  }
+  h1 {
+    font-size: 23px;
+  }
+  header {
+    height: 55px;
+  }
+  input:not([type="checkbox"]),
+  select {
+    font-size: 16px;
+  }
+}
+
+.nativo aside {
+  bottom: 30px;
+  width: 207px;
+}
+.nativo .conteudo {
+  margin-left: 207px;
+  padding-bottom: 30px;
+}
+.nativo main {
+  padding: 22px 26px 45px;
+  gap: 16px;
+  max-width: none;
+}
+.nativo header {
+  height: 49px;
+  padding: 0 25px;
+}
+.nativo h1 {
+  font-size: 23px;
+}
+.nativo section {
+  border-radius: 6px;
+  padding: 15px;
+}
+.nativo nav small {
+  margin-top: 16px;
+}
+.nativo nav a {
+  padding: 8px 10px;
+  margin-bottom: 2px;
+}
+.nativo td,
+.nativo th {
+  padding: 8px;
+}
+.rolagem {
+  overflow: auto;
+  max-height: 52vh;
+}
+.rodape,
+.abas,
+.abas > div {
+  display: flex;
+  align-items: center;
+}
+.rodape {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  gap: 18px;
+  height: 30px;
+  z-index: 7;
+  padding: 0 15px;
+  background: var(--papel);
+  border-top: 1px solid var(--linha);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.rodape span {
+  color: var(--acento);
+  font-weight: 650;
+}
+.rodape a:last-of-type {
+  margin-left: auto;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  color: var(--fraco);
+}
+.abas {
+  background: var(--papel);
+  border-bottom: 1px solid var(--linha);
+  overflow-x: auto;
+}
+.abas > div {
+  border-right: 1px solid var(--linha);
+  height: 36px;
+  white-space: nowrap;
+}
+.abas .aberta {
+  background: var(--suave);
+  box-shadow: inset 0 -2px var(--acento);
+  color: var(--acento);
+}
+.abas button {
+  background: none;
+  border: none;
+  font-size: 12px;
+  font-weight: 570;
+  padding: 7px 12px;
+}
+.abas button:focus-visible {
+  outline-offset: -3px;
+}
+.avisoNativo {
+  position: fixed;
+  z-index: 10;
+  top: 10px;
+  right: 15px;
+}
+@media (max-width: 1000px) {
+  .nativo .conteudo {
+    margin-left: 0;
+  }
+}
