@@ -19,6 +19,7 @@ import (
 )
 
 type Servidor struct {
+	URL      string `yaml:"-" json:"-"`
 	Variavel string `yaml:"dsn_env"`
 	Binarios string `yaml:"bin_dir"`
 	Dados    string `yaml:"data_dir"`
@@ -85,7 +86,10 @@ func (a Adaptador) acesso(alias string) (acesso, error) {
 	if !ok {
 		return acesso{}, errors.New("alias de banco desconhecido")
 	}
-	dsn := os.Getenv(servidor.Variavel)
+	dsn := servidor.URL
+	if dsn == "" {
+		dsn = os.Getenv(servidor.Variavel)
+	}
 	endereco, erro := url.Parse(dsn)
 	if erro != nil || endereco.Scheme != "postgres" && endereco.Scheme != "postgresql" || endereco.User == nil || endereco.Fragment != "" {
 		return acesso{}, errors.New("URL PostgreSQL ausente ou inválida")
