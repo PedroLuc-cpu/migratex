@@ -1,5 +1,16 @@
 # MigrateX
 
+## Atualização de versões do PostgreSQL
+
+O [Database Upgrade Manager](docs/upgrade/overview.md) planeja e executa atualizações lógicas e físicas. Configure [upgrade.yaml](docs/upgrade/postgresql.md) e consulte os [comandos e o painel local](docs/upgrade/cli.md). Antes de executar, leia os [limites](docs/upgrade/limitations.md) e prepare a [recuperação](docs/upgrade/backup-recovery.md).
+
+```sh
+migrate upgrade inspect --source antigo
+migrate upgrade plan --source antigo --target novo --strategy logical
+```
+
+## Migrations SQL
+
 O MigrateX é uma ferramenta de linha de comando escrita em Go para gerenciar migrations versionadas de bancos de dados. A CLI cria pares de arquivos SQL locais e executa migrations no PostgreSQL com histórico, reversão e verificação de integridade.
 
 ## Compilação e instalação
