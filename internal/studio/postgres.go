@@ -5,7 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
+
 	"io"
 	"os"
 	"os/exec"
@@ -64,13 +64,13 @@ func (a ambiente) rodar(ctx context.Context, entrada io.Reader, maximo int, args
 func (a ambiente) executar(ctx context.Context, args ...string) ([]byte, error) {
 	return a.rodar(ctx, nil, 4<<20, append([]string{"exec", a.id}, args...)...)
 }
-func isolar(ctx context.Context, tamanho int64, fn func(ambiente) error) (erro error) {
+func motor(ctx context.Context) (ambiente, error) {
 	bin, e := exec.LookPath("docker")
 	if e != nil && runtime.GOOS == "windows" {
 		bin = filepath.Join(os.Getenv("LOCALAPPDATA"), "Programs", "DockerDesktop", "resources", "bin", "docker.exe")
 	}
 	if !filepath.IsAbs(bin) {
-		return errors.New("instale o Docker e disponibilize o executável no PATH")
+		return ambiente{}, errors.New("instale o Docker e disponibilize o executável no PATH")
 	}
 	a := ambiente{docker: bin}
 	endpoint, e := a.rodar(ctx, nil, 1024, "context", "inspect", "--format", "{{.Endpoints.docker.Host}}")
@@ -78,26 +78,53 @@ func isolar(ctx context.Context, tamanho int64, fn func(ambiente) error) (erro e
 		endpoint = []byte(host)
 	}
 	if e != nil || !(bytes.HasPrefix(endpoint, []byte("unix:///")) || bytes.HasPrefix(endpoint, []byte("npipe:////./pipe/"))) {
-		return errors.New("selecione um Docker local no computador")
+		return ambiente{}, errors.New("selecione um Docker local no computador")
 	}
 	// Fixe o endpoint local durante toda a operação, inclusive na limpeza.
 	a.endpoint = strings.TrimSpace(string(endpoint))
-	id, e := a.rodar(ctx, nil, 128, "run", "--pull", "never", "-d", "--rm",
+	return a, nil
+}
+
+type Retencao struct {
+	ID        string
+	Registrar func(string) error
+}
+
+func isolar(ctx context.Context, tamanho int64, fn func(ambiente) error, reter ...Retencao) (erro error) {
+	a, e := motor(ctx)
+	if e != nil {
+		return e
+	}
+	args := []string{"run", "--pull", "never", "-d",
 		"--network", "none", "--user", "postgres", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
 		"--read-only", "--tmpfs", "/tmp:rw,nosuid,nodev,noexec,size=256m",
 		"--memory", "2g", "--cpus", "2", "--pids-limit", "128", "--log-driver", "none",
-		"--entrypoint", "sleep", imagem, "7500")
+		"--entrypoint", "sleep"}
+	if len(reter) == 0 {
+		args = append(args, "--rm", imagem, "7500")
+	} else {
+		args = append(args, "--label", "migratex.inspecao="+reter[0].ID, imagem, "infinity")
+	}
+	id, e := a.rodar(ctx, nil, 128, args...)
 	a.id = strings.TrimSpace(string(id))
 	if e != nil || !regexp.MustCompile("^[a-f0-9]{64}$").MatchString(a.id) {
 		return errors.New("não foi possível iniciar o ambiente. Confira o Docker e execute docker pull postgres:18-bookworm")
 	}
 	defer func() {
+		if len(reter) > 0 && erro == nil {
+			return
+		}
 		fim, cancelar := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancelar()
 		if _, e := a.rodar(fim, nil, 0, "rm", "-fv", a.id); e != nil {
-			erro = errors.Join(erro, fmt.Errorf("confira a remoção do contêiner %s", a.id))
+			erro = errors.Join(erro, errors.New("confira a limpeza do ambiente isolado no Docker"))
 		}
 	}()
+	if len(reter) > 0 {
+		if e := reter[0].Registrar(a.id); e != nil {
+			return e
+		}
+	}
 	espaco, e := a.executar(ctx, "df", "-B1", "--output=avail", pasta)
 	partes := strings.Fields(string(espaco))
 	if e != nil || len(partes) != 2 {
@@ -170,7 +197,7 @@ func Importar(ctx context.Context, caminho string, avisar func(string)) (Backup,
 	return f.Backup, e
 }
 
-func Restaurar(ctx context.Context, caminho string, b Backup, avisar func(string)) (Inventario, error) {
+func Restaurar(ctx context.Context, caminho string, b Backup, avisar func(string), reter ...Retencao) (Inventario, error) {
 	var inv Inventario
 	f, e := identificar(caminho)
 	if e != nil || f.Formato != b.Formato || f.Bytes != b.Bytes || b.SHA256 == "" || (b.Validacao != "Valid" && b.Validacao != "Warning") {
@@ -231,7 +258,12 @@ func Restaurar(ctx context.Context, caminho string, b Backup, avisar func(string
 			}
 			inv.Objetos = append(inv.Objetos, o)
 		}
+		if len(reter) > 0 {
+			if _, e = consultar("CREATE ROLE mx_leitor LOGIN; GRANT pg_read_all_data TO mx_leitor; ALTER ROLE mx_leitor SET client_connection_check_interval='500ms'"); e != nil {
+				return errors.New("falha ao criar leitor isolado")
+			}
+		}
 		return nil
-	})
+	}, reter...)
 	return inv, e
 }
