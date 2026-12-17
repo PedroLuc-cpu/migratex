@@ -1,3 +1,11 @@
+import {
+  Table,
+  TableHead,
+  TableBody,
+  TableRow,
+  TableCell,
+  TableContainer,
+} from "@mui/material";
 import { Button } from "@mui/material";
 import { Database, ArrowUpRight, Plus } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -57,7 +65,11 @@ export default function Inicio({ admin }: { admin: boolean }) {
               c.filter((x) => x.Estado === "Falha").length,
               "No último teste",
             ],
-            ["Em execução", ops.filter((x) => !x.Fim).length, "Operações web"],
+            [
+              "Em execução",
+              ops.filter((x) => !x.Fim).length,
+              "Operações ativas",
+            ],
             [
               "Exigem revisão",
               ops.filter((x) =>
@@ -67,7 +79,7 @@ export default function Inicio({ admin }: { admin: boolean }) {
             ],
           ].map(([nome, n, detalhe]) => (
             <div key={nome}>
-              {nome}
+              <strong>{nome}</strong>
               <b>{n}</b>
               {detalhe}
             </div>
@@ -80,36 +92,38 @@ export default function Inicio({ admin }: { admin: boolean }) {
           <Link to="/operacoes">Ver operações ↗</Link>
         </div>
         {ops.length ? (
-          <table>
-            <thead>
-              <tr>
-                {["Operação", "Banco", "Início", "Duração", "Estado"].map(
-                  (x) => (
-                    <th key={x}>{x}</th>
-                  ),
-                )}
-              </tr>
-            </thead>
-            <tbody>
-              {ops.slice(0, 7).map((x) => (
-                <tr key={x.ID}>
-                  <td>
-                    <Link to={"/operacoes/" + x.ID}>
-                      {nomes[x.Tipo] || x.Tipo}
-                    </Link>
-                  </td>
-                  <td>
-                    {x.Origem} {x.Destino && "→ " + x.Destino}
-                  </td>
-                  <td>{data(x.Inicio)}</td>
-                  <td>{duracao(x)}</td>
-                  <td>
-                    <Estado valor={x.Estado} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <TableContainer>
+            <Table aria-label="Atividade recente">
+              <TableHead>
+                <TableRow>
+                  {["Operação", "Banco", "Início", "Duração", "Estado"].map(
+                    (x) => (
+                      <TableCell key={x}>{x}</TableCell>
+                    ),
+                  )}
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {ops.slice(0, 7).map((x) => (
+                  <TableRow hover key={x.ID}>
+                    <TableCell>
+                      <Link to={"/operacoes/" + x.ID}>
+                        {nomes[x.Tipo] || x.Tipo}
+                      </Link>
+                    </TableCell>
+                    <TableCell>
+                      {x.Origem} {x.Destino && "→ " + x.Destino}
+                    </TableCell>
+                    <TableCell>{data(x.Inicio)}</TableCell>
+                    <TableCell>{duracao(x)}</TableCell>
+                    <TableCell>
+                      <Estado valor={x.Estado} />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
         ) : (
           o.data && (
             <div className="vazio">
@@ -121,7 +135,7 @@ export default function Inicio({ admin }: { admin: boolean }) {
               </h2>
               <p>
                 {c.length
-                  ? "As execuções iniciadas na web aparecerão aqui."
+                  ? "As execuções do MigrateX aparecerão aqui."
                   : "Cadastre uma conexão PostgreSQL para explorar tabelas e planejar mudanças."}
               </p>
               <Button

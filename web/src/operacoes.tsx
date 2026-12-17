@@ -1,3 +1,40 @@
+import { TextField, LinearProgress } from "@mui/material";
+import { DataGrid, type GridColDef } from "@mui/x-data-grid";
+import { ptBR } from "@mui/x-data-grid/locales";
+import { conexoes } from "./api";
+const colunas: GridColDef<Op>[] = [
+  {
+    field: "Tipo",
+    headerName: "Operação",
+    width: 230,
+    renderCell: ({ row: x }) => (
+      <Link to={"/operacoes/" + x.ID}>
+        {nomes[x.Tipo] || x.Tipo} · {x.ID.slice(0, 6)}
+      </Link>
+    ),
+  },
+  { field: "Origem", width: 125 },
+  { field: "Destino", width: 125 },
+  {
+    field: "Inicio",
+    headerName: "Início",
+    width: 186,
+    valueFormatter: (v) => data(v),
+  },
+  {
+    field: "duracao",
+    headerName: "Duração",
+    valueGetter: (_, o) => parseFloat(duracao(o)),
+    valueFormatter: (v) => v + " s",
+    type: "number",
+  },
+  {
+    field: "Estado",
+    width: 170,
+    renderCell: ({ value }) => <Estado valor={value} />,
+  },
+  { field: "Responsavel", headerName: "Responsável", width: 140 },
+];
 import { desktop, local } from "./desktop";
 import { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
@@ -16,9 +53,11 @@ import {
 import { Confirmar, Titulo, Estado, Retorno } from "./comum";
 export function acompanhar<T>(id: string) {
   const q = consulta<Op<T>>("operations/" + id, !!id, 5000);
-  const [evento, atualizar] = useState<Op>();
+  const [evento, atualizar] = useState<Op>(),
+    [aviso, avisar] = useState("");
   const fim = q.data?.Fim;
   useEffect(() => {
+    avisar("");
     if (!id || fim) return;
     if (desktop) {
       const remover = [
@@ -44,7 +83,7 @@ export function acompanhar<T>(id: string) {
         headers: cabecalho(),
         signal: controle.signal,
       });
-      if (!r.ok || !r.body) return;
+      if (!r.ok || !r.body) throw Error();
       const fluxo = r.body.pipeThrough(new TextDecoderStream()).getReader();
       let texto = "";
       for (;;) {
@@ -60,17 +99,24 @@ export function acompanhar<T>(id: string) {
         }
       }
     }
-    ler().catch(() => {});
+    ler().catch(() => {
+      if (!controle.signal.aborted)
+        avisar(
+          "Eventos indisponíveis. Consultando o estado a cada cinco segundos.",
+        );
+    });
     return () => controle.abort();
   }, [id, fim]);
   return {
     ...q,
+    aviso,
     op: q.data,
     atual: !fim && evento?.ID === id ? evento : q.data,
   };
 }
 function Detalhe({ id }: { id: string }) {
-  const q = acompanhar(id),
+  const perfis = conexoes(),
+    q = acompanhar(id),
     op = q.atual,
     acesso = consulta<{ admin: boolean }>("session");
   if (!op) return <Retorno q={q} />;
@@ -83,6 +129,9 @@ function Detalhe({ id }: { id: string }) {
         <Estado valor={op.Estado} />
       </Titulo>
       <section>
+        {q.aviso && <Alert severity="warning">{q.aviso}</Alert>}
+        {q.error && <Retorno q={q} />}
+        {!op.Fim && <LinearProgress aria-label="Operação em andamento" />}
         <h2>
           {op.Origem} {op.Destino && "→ " + op.Destino}
         </h2>
@@ -97,6 +146,10 @@ function Detalhe({ id }: { id: string }) {
           ) && (
             <Confirmar
               titulo="Solicitar cancelamento"
+              desativado={op.Estado === "CancelRequested"}
+              perfis={[op.Origem, op.Destino].map((n) =>
+                perfis.data?.find((c) => c.Nome === n),
+              )}
               frase={id}
               acao={() => api("operations/" + id + "/cancel", {})}
             >
@@ -151,7 +204,8 @@ export default function Operacoes({
     q = operacoes(),
     [filtro, mudar] = useState(""),
     [dia, filtrar] = useState(""),
-    [pagina, ir] = useState(0);
+    [pagina, ir] = useState(0),
+    [tamanho, dimensionar] = useState(20);
   if (id) return <Detalhe id={id} />;
   const lista = (q.data || []).filter(
     (x) =>
@@ -179,28 +233,28 @@ export default function Operacoes({
       <Retorno q={q} />
       <section>
         <div className="acoes">
-          <label>
-            Buscar operação
-            <input
-              value={filtro}
-              onChange={(e) => {
-                mudar(e.target.value);
-                ir(0);
-              }}
-              placeholder="Banco, tipo, responsável ou estado"
-            />
-          </label>
-          <label>
-            Início em UTC
-            <input
-              type="date"
-              value={dia}
-              onChange={(e) => {
-                filtrar(e.target.value);
-                ir(0);
-              }}
-            />
-          </label>
+          <TextField
+            label="Buscar operação"
+            slotProps={{ inputLabel: { shrink: true } }}
+            value={filtro}
+            onChange={(e) => {
+              mudar(e.target.value);
+              ir(0);
+            }}
+            placeholder="Banco, tipo, responsável ou estado"
+          />
+
+          <TextField
+            label="Início em UTC"
+            slotProps={{ inputLabel: { shrink: true } }}
+            type="date"
+            value={dia}
+            onChange={(e) => {
+              filtrar(e.target.value);
+              ir(0);
+            }}
+          />
+
           <Button
             onClick={() =>
               baixar(
@@ -224,54 +278,22 @@ export default function Operacoes({
             Exportar CSV
           </Button>
         </div>
-        <table>
-          <thead>
-            <tr>
-              {[
-                "Operação",
-                "Origem",
-                "Destino",
-                "Início",
-                "Duração",
-                "Estado",
-                "Responsável",
-              ].map((n) => (
-                <th key={n}>{n}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {lista.slice(pagina * 20, pagina * 20 + 20).map((x) => (
-              <tr key={x.ID}>
-                <td>
-                  <Link to={"/operacoes/" + x.ID}>
-                    {nomes[x.Tipo] || x.Tipo} · {x.ID.slice(0, 6)}
-                  </Link>
-                </td>
-                <td>{x.Origem}</td>
-                <td>{x.Destino || "—"}</td>
-                <td>{data(x.Inicio)}</td>
-                <td>{duracao(x)}</td>
-                <td>
-                  <Estado valor={x.Estado} />
-                </td>
-                <td>{x.Responsavel}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {!lista.length && <p>Nenhum registro encontrado.</p>}
-        <div className="linha">
-          <Button disabled={!pagina} onClick={() => ir(pagina - 1)}>
-            Anterior
-          </Button>
-          {lista.length} operações
-          <Button
-            disabled={(pagina + 1) * 20 >= lista.length}
-            onClick={() => ir(pagina + 1)}
-          >
-            Próxima
-          </Button>
+        <div style={{ height: 480 }}>
+          <DataGrid
+            aria-label="Operações"
+            localeText={ptBR.components.MuiDataGrid.defaultProps.localeText}
+            rows={lista}
+            getRowId={(x) => x.ID}
+            columns={colunas}
+            loading={q.isLoading}
+            showToolbar
+            pageSizeOptions={[20, 50, 100]}
+            paginationModel={{ page: pagina, pageSize: tamanho }}
+            onPaginationModelChange={(m) => {
+              ir(m.page);
+              dimensionar(m.pageSize);
+            }}
+          />
         </div>
       </section>
     </>
