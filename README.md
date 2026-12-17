@@ -75,6 +75,11 @@ execution:
   timeout: 30s
   allow_dirty: false
 
+safety:
+  require_confirmation: true
+  block_destructive_operations: false
+  allow_checksum_mismatch: false
+
 logging:
   level: info
   format: text
@@ -83,7 +88,7 @@ logging:
 - **Banco de dados** — O campo `database.driver` aceita `postgres`, `mysql`, `sqlserver` e `oracle`. Os comandos de banco exigem `postgres`. Os demais valores são aceitos somente na configuração local.
 - **Conexão** — O campo `database.dsn` é obrigatório. Você pode manter `${DATABASE_URL}` no arquivo e criar migrations sem definir a variável. Ao carregar a configuração completa, o pacote Go substitui as referências pelos valores das variáveis de ambiente e rejeita variáveis ausentes ou vazias. Mantenha as credenciais fora do controle de versão.
 - **Migrations** — Os campos `directory` e `table` são obrigatórios. O MigrateX interpreta caminhos relativos em `directory` a partir da pasta que contém o arquivo YAML.
-- **Execução** — O campo `timeout` exige uma duração positiva no formato do Go, como `30s` ou `2m`. Por padrão, `transaction` vale `true` e `allow_dirty` vale `false`. `timeout` vale separadamente para conexão, espera pelo lock, planejamento, confirmação e cada migration. `allow_dirty` está reservado e não desativa nenhuma validação.
+- **Execução** — O campo `timeout` exige uma duração positiva no formato do Go, como `30s` ou `2m`. Por padrão, `transaction` vale `true` e `allow_dirty` vale `false`. `timeout` vale separadamente para conexão, espera pelo lock, planejamento, confirmação e cada migration. O carregador rejeita `allow_dirty: true` e `allow_checksum_mismatch: true`.
 - **Logs** — Os níveis aceitos são `debug`, `info`, `warn` e `error`. Os formatos disponíveis são `text` e `json`. As mensagens de diagnóstico vão para `stderr`.
 
 O MigrateX rejeita campos desconhecidos e arquivos com mais de um documento YAML.
@@ -114,7 +119,7 @@ migrate status --config ./database/migratex.yaml
 
 - `status` mostra a versão atual, os estados `APPLIED` e `PENDING` e as contagens. Inconsistências interrompem a consulta com erro.
 - `up` aplica todas as pendentes por versão crescente. A primeira falha interrompe a sequência. As etapas já confirmadas permanecem aplicadas.
-- `history` lista as aplicações ainda vigentes, das mais recentes às mais antigas. Funciona mesmo se os arquivos tiverem sido removidos. Sem `--limit`, mostra todos os registros.
+- `history` lista as aplicações vigentes e as tentativas incompletas, das mais recentes às mais antigas. Funciona mesmo se os arquivos tiverem sido removidos. Sem `--limit`, mostra todos os registros.
 
 ### Reversão
 
@@ -128,7 +133,7 @@ Por padrão, `down` reverte a maior versão aplicada. Com `--steps`, reverte at�
 
 ### Histórico e checksums
 
-Na primeira operação de banco, inclusive uma consulta, o MigrateX cria `migratex_schema_migrations` no esquema atual. Para personalizar, defina `migrations.table` com até 63 caracteres ASCII, começando por letra ou sublinhado e usando apenas letras, dígitos e sublinhados. Reserve a tabela para a ferramenta.
+Na primeira operação de banco, exceto `validate`, o MigrateX cria `migratex_schema_migrations` no esquema atual. Para personalizar, defina `migrations.table` com até 63 caracteres ASCII, começando por letra ou sublinhado e usando apenas letras, dígitos e sublinhados. Reserve a tabela para a ferramenta.
 
 | Coluna | Tipo | Conteúdo |
 | --- | --- | --- |
@@ -139,8 +144,13 @@ Na primeira operação de banco, inclusive uma consulta, o MigrateX cria `migrat
 | `applied_at` | TIMESTAMPTZ | Data de aplicação, padrão NOW() |
 | `execution_time_ms` | BIGINT | Duração do SQL em milissegundos |
 | `success` | BOOLEAN | Sucesso, padrão TRUE |
+| `execution_status` | TEXT | Estado `applied` ou `dirty` |
+| `execution_type` | TEXT | Origem `migration`, `baseline` ou `repair` |
+| `direction` | TEXT | UP ou DOWN enquanto a operação está incompleta |
+| `started_at` | TIMESTAMPTZ | Início da tentativa |
+| `error_message` | TEXT | Diagnóstico sanitizado, quando disponível |
 
-Todos os campos são obrigatórios. O histórico só recebe aplicações concluídas. Mudanças de espaços ou quebras de linha alteram o checksum. Em caso de divergência, recupere os arquivos originais do controle de versão e crie uma nova migration para fazer ajustes.
+Todos os campos são obrigatórios. O histórico conserva tentativas incompletas. Mudanças de espaços ou quebras de linha alteram o checksum. Em caso de divergência, recupere os arquivos originais do controle de versão e crie uma nova migration para fazer ajustes.
 
 ### Transações e concorrência
 
@@ -148,6 +158,55 @@ Por padrão, cada script e a alteração correspondente no histórico usam uma �
 
 O PostgreSQL recebe cada script inteiro, inclusive blocos PL/pgSQL. Um advisory lock de sessão serializa operações no mesmo banco, esquema e tabela. Use conexão direta ou um proxy com afinidade de sessão. Consulte as [decisões de arquitetura do motor](docs/architecture/motor.md).
 
+## Segurança e recuperação
+
+O executável do repositório continua sendo `migrate`. Para usar o nome `migratex`, compile com `go build -o bin/migratex ./cmd/migrate` ou use `bin/migratex.exe` no Windows. Faça um backup e teste a restauração antes de mudanças críticas. Use uma conta com as permissões mínimas necessárias.
+
+### Adotar um banco existente
+
+Use baseline apenas depois de conferir quais migrations já estão refletidas no banco. Escolha **um** dos exemplos.
+
+```sh
+migrate baseline --version 20261217090000
+migrate baseline
+migrate baseline --version 20261217090000 --force
+```
+
+O limite deve corresponder a um par existente. Sem limite, todas as versões locais entram no histórico. O comando exige histórico vazio e grava os hashes de UP e DOWN em um lote, sem executar os scripts. **Baseline não compara o schema físico com os arquivos.** Uma escolha incorreta pode pular alterações necessárias ou permitir que um DOWN remova estruturas preexistentes.
+
+### Verificar a integridade
+
+```sh
+migrate validate
+migrate validate --strict
+migrate history --limit 20
+```
+
+`validate` usa uma sessão somente leitura. Se a tabela estiver ausente, retorna erro sem criá-la. Verifica estrutura, ordem, pares, versões, estados e os dois hashes. O modo `--strict` também falha quando há migrations pendentes. Uma migration aplicada após uma lacuna bloqueia a execução. Em caso de arquivos alterados, compare os hashes exibidos e recupere os bytes originais, inclusive as quebras de linha.
+
+### Investigar e resolver dirty
+
+1. Interrompa as automações. Consulte `history` e `validate` e identifique a versão, a direção e o diagnóstico. `applied` indica uma aplicação registrada. `dirty` indica que a conclusão não foi confirmada.
+2. Inspecione o schema e os dados reais com o responsável pelo banco. Confira o backup e os arquivos originais. Uma transação revertida preserva o estado anterior. Sem transação, o SQL pode ter produzido todos, alguns ou nenhum dos efeitos esperados.
+3. Conclua ou reverta manualmente as mudanças com um plano revisado. Escolha **somente um** dos comandos conforme o estado verificado.
+
+```sh
+migrate repair --version 20261217090000 --mark-applied
+migrate repair --version 20261217090000 --mark-rolled-back
+```
+
+4. Execute `migrate validate` e `migrate status` antes de retomar as migrations.
+
+`repair` altera apenas o histórico e a auditoria. Marcar como aplicada sem conferir o banco pode ocultar SQL ausente. Marcar como revertida remove o registro e permite reaplicar o UP. O comando não executa SQL dos arquivos, não substitui hashes divergentes e não tenta reverter automaticamente uma falha. Se houver uma única versão dirty, é possível omitir `--version`. Sem modo, o comando orienta a escolha e não corrige registros. Repetir a mesma decisão com versão explícita não gera uma nova alteração.
+
+### Confirmações e bloqueios
+
+- `safety.require_confirmation: true` pede confirmação para todo lote UP/DOWN não vazio, inclusive em configurações antigas sem a seção `safety`. Com `false`, riscos, reversões múltiplas e mudanças por baseline ou repair ainda exigem confirmação.
+- `safety.block_destructive_operations: true` rejeita o lote inteiro se houver operações destrutivas ou de efeito incerto. O padrão é `false`, com aviso e confirmação. A triagem considera comentários, literais, identificadores e blocos delimitados. SQL dinâmico, funções e triggers podem ter efeitos indiretos que ela não detecta.
+- Digite `sim` para confirmar. Em automações previamente revisadas, use por exemplo `migrate up --steps 1 --force`. A opção dispensa apenas a pergunta. Nenhum parâmetro permite ignorar o bloqueio configurado, um checksum divergente ou executar migrations com estado dirty.
+
+Consulte a [arquitetura de recuperação](docs/architecture/motor.md#integridade-e-recuperação) antes de atualizar bancos existentes.
+
 ## Testes de integração
 
-Com Docker ativo e acessível, execute `go test -count=1 -v ./internal/database/postgres -run TestIntegracaoPostgres`. O Testcontainers cria um PostgreSQL 16 descartável, sem usar a sua `DATABASE_URL`. Se o Docker estiver indisponível, o teste aparece como `SKIP`. Confira se o resultado individual foi `PASS` antes de considerar a integração validada.
+Com Docker ativo e acessível, execute `go test -count=1 -v ./internal/database/postgres -run TestIntegracao`. O Testcontainers cria um PostgreSQL 16 descartável, sem usar a sua `DATABASE_URL`. Se o Docker estiver indisponível, o teste aparece como `SKIP`. Confira se o resultado individual foi `PASS` antes de considerar a integração validada.
