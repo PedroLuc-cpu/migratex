@@ -1,3 +1,4 @@
+import { Inspetor } from "./inspetor";
 import { useEffect, useState } from "react";
 import {
   Alert,
@@ -75,7 +76,7 @@ function Andamento({ op }: { op: Op }) {
     </>
   );
 }
-function Catalogo({ id }: { id: string }) {
+function Catalogo({ id, abrir }: { id: string; abrir?: (o: Objeto) => void }) {
   const q = consulta<Op<Inventario>>("operations/" + id);
   const inv = q.data?.Resultado;
   return (
@@ -106,7 +107,22 @@ function Catalogo({ id }: { id: string }) {
               aria-label="Objetos restaurados"
               localeText={ptBR.components.MuiDataGrid.defaultProps.localeText}
               rows={inv.Objetos.map((o, id) => ({ ...o, id }))}
-              columns={campos}
+              columns={
+                abrir
+                  ? [
+                      {
+                        field: "abrir",
+                        headerName: "Inspeção",
+                        sortable: false,
+                        filterable: false,
+                        renderCell: ({ row }) => (
+                          <Button onClick={() => abrir(row)}>Localizar</Button>
+                        ),
+                      },
+                      ...campos,
+                    ]
+                  : campos
+              }
               showToolbar
               pageSizeOptions={[25, 50, 100]}
               initialState={{
@@ -173,7 +189,7 @@ export default function Studio() {
     <>
       <Titulo
         nome="Database Migration Studio"
-        descricao="Importe um backup PostgreSQL e examine o inventário da restauração isolada."
+        descricao="Importe um backup PostgreSQL e explore a estrutura e os registros na restauração isolada."
       />
       <Box
         component="section"
@@ -253,9 +269,9 @@ export default function Studio() {
               {fonte.Estado === "Completed" && (
                 <>
                   <p>
-                    O Studio cria um banco descartável sem rede, salva os
-                    metadados e remove o contêiner. Nenhuma conexão cadastrada
-                    será usada.
+                    Cada restauração mantém um PostgreSQL sem rede no Docker
+                    local até a remoção manual. O volume ocupa espaço mesmo
+                    quando parado.
                   </p>
                   <Confirmar
                     key={fonte.ID}
@@ -274,7 +290,7 @@ export default function Studio() {
                       Origem · {b.Nome} · {b.Formato}
                     </Typography>
                     <Typography>
-                      Ambiente · PostgreSQL 18 local e descartável
+                      Ambiente · PostgreSQL 18 local com retenção manual
                     </Typography>
                     <Alert severity="warning">
                       Um dump pode executar código. Prossiga apenas se conhecer
@@ -309,7 +325,15 @@ export default function Studio() {
             ))}
           </TextField>
           <Andamento op={atual} />
-          {atual.Estado === "Completed" && <Catalogo id={atual.ID} />}
+          {atual.Estado === "Completed" && (
+            <>
+              <Inspetor
+                key={atual.ID}
+                id={atual.ID}
+                catalogo={(abrir) => <Catalogo id={atual.ID} abrir={abrir} />}
+              />
+            </>
+          )}
         </section>
       )}
     </>
