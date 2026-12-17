@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="pt-BR" data-type="software"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="page-type" content="software"><meta name="site-kind" content="software">
+<title>MigrateX · Atualizações PostgreSQL</title>
+<link rel="stylesheet" href="/painel.css"><script src="/painel.js" defer></script></head>
+<body><a class="pular" href="#principal">Pular para a operação</a>
+<header><div><strong><b>↗</b> MigrateX</strong><span>PostgreSQL · Sessão local</span></div></header>
+<main id="principal"><div class="topo"><h1>Atualizações</h1><button id="sair" hidden>Encerrar acesso</button></div>
+<section id="entrada"><h2>Acessar o painel local</h2>
+<form id="login"><label>Token de administrador<input id="token" required type="password" autocomplete="off" placeholder="MIGRATEX_ADMIN_TOKEN"></label><button class="primario">Entrar</button></form></section>
+<p role="status" id="mensagem"></p>
+<div id="area" hidden>
+<section><h2>Ambiente</h2>
+<div class="campos"><label>Origem<select id="origem"></select></label><label>Destino<select id="destino"></select></label>
+<label>Estratégia<select id="estrategia"><option value="logical">Lógica · dump e restore</option><option value="physical">Física · cópia local</option></select></label></div>
+<div class="acoes"><button id="inspecionar">Inspecionar origem</button><button id="analisar">Ver compatibilidade</button><button class="primario" id="planejar">Gerar plano</button></div></section>
+<section><h2>Consultar registro</h2><form id="buscar"><label>ID do plano ou da operação<input id="codigo" required placeholder="UP-… ou OP-…" autocomplete="off"></label><button>Abrir registro</button></form></section>
+<section hidden id="resultado"><h2 id="titulo"></h2><div id="resumo"></div>
+<details><summary>Detalhes técnicos</summary><pre id="dados"></pre></details>
+<div id="preparar" hidden><button id="verificar">Revalidar ambiente</button>
+<div id="confirmar" hidden><label class="check"><input type="checkbox" id="parado">Suspendi as escritas e conferi o backup externo.</label>
+<label>Digite o ID do plano para autorizar a execução<input id="aceite" autocomplete="off"></label>
+<label class="check" id="fisico"><input type="checkbox" id="parada">Autorizo também a parada dos dois clusters locais.</label>
+<button class="critico" id="executar">Executar atualização</button></div></div>
+<div id="operacao" hidden><div class="acoes"><button id="cancelar" class="critico">Solicitar cancelamento</button><button id="validar">Validar destino</button><button id="json">Baixar JSON</button><button id="md">Baixar Markdown</button></div></div>
+</section></div></main></body></html>
