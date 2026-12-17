@@ -121,6 +121,24 @@ func (s *Servidor) Iniciar(p Pedido) Resposta {
 		return recusar(400, "Confira os perfis, papéis e o nome digitado para confirmação")
 	}
 	op := Operacao{ID: rand.Text(), Tipo: p.Tipo, Origem: a.Nome, Destino: d.Nome, Estado: "Pending", Inicio: time.Now().UTC(), Responsavel: "Administrador", Eventos: []string{"Pending"}}
+	cancelavel := p.Tipo == "transferir" || p.Tipo == "comparar" || p.Tipo == "planejar" || p.Tipo == "inspecionar"
+	return s.agendar(op, escrita, cancelavel, func(ctx context.Context, op *Operacao, avisar func(string)) error {
+		var erro error
+		switch p.Tipo {
+		case "comparar", "transferir", "aplicar":
+			erro = s.dados(ctx, p, op, avisar)
+		case "inspecionar", "planejar", "conferir", "upgrade", "revalidar", "backup":
+			erro = s.upgrade(ctx, p, op, avisar)
+		default:
+			erro = s.executarMigracao(ctx, p, op, avisar)
+		}
+
+		return erro
+	})
+}
+
+// agendar recebe uma reserva já adquirida e a libera depois de persistir o fim.
+func (s *Servidor) agendar(op Operacao, escrita, cancelavel bool, executar func(context.Context, *Operacao, func(string)) error) Resposta {
 	if s.salvar(&op) != nil {
 		s.liberar()
 		return recusar(500, "Falha ao registrar operação")
@@ -130,7 +148,7 @@ func (s *Servidor) Iniciar(p Pedido) Resposta {
 		defer s.liberar()
 		ctx, cancelar := context.WithTimeout(s.ctx, 2*time.Hour)
 		defer cancelar()
-		if p.Tipo == "transferir" || p.Tipo == "comparar" || p.Tipo == "planejar" || p.Tipo == "inspecionar" {
+		if cancelavel {
 			s.mu.Lock()
 			s.emExecucao = op.ID
 			s.interromper = cancelar
@@ -145,15 +163,8 @@ func (s *Servidor) Iniciar(p Pedido) Resposta {
 		}
 		op.Estado = "Running"
 		avisar("Running")
-		var erro error
-		switch p.Tipo {
-		case "comparar", "transferir", "aplicar":
-			erro = s.dados(ctx, p, &op, avisar)
-		case "inspecionar", "planejar", "conferir", "upgrade", "revalidar", "backup":
-			erro = s.upgrade(ctx, p, &op, avisar)
-		default:
-			erro = s.executarMigracao(ctx, p, &op, avisar)
-		}
+
+		erro := executar(ctx, &op, avisar)
 		if erro != nil {
 			op.Erro = erro.Error()
 			if ctx.Err() != nil {
