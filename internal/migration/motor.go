@@ -29,6 +29,7 @@ func (motor Motor) Estado(ctx context.Context) ([]Etapa, error) {
 }
 
 type Operacao struct {
+	Revisar   func([]Etapa) error
 	Reverter  bool
 	Limite    int
 	Confirmar func(context.Context, int) error
@@ -47,6 +48,11 @@ func (motor Motor) Executar(ctx context.Context, op Operacao) (int, error) {
 		return 0, erro
 	}
 	fila := selecionar(plano, op.Reverter, op.Limite)
+	if op.Revisar != nil {
+		if erro := op.Revisar(fila); erro != nil {
+			return 0, erro
+		}
+	}
 	if erro := motor.verificarRiscos(ctx, op, fila); erro != nil {
 		return 0, erro
 	}
