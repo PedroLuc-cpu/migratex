@@ -108,3 +108,21 @@ Em Linux, use a rede do host somente em máquina local confiável para acessar a
 ## Limites desta versão
 
 O armazenamento administrativo é SQLite local. PostgreSQL compartilhado, usuários individuais, permissões granulares, retenção configurável, implantação compartilhada e observabilidade de produção permanecem pendentes. As listas são paginadas ou limitadas na interface. Catálogos grandes e históricos de upgrade precisam de paginação no servidor. A transferência não oferece workers configuráveis, checkpoints, retomada ou estimativa de tempo. A comparação não é uma análise semântica completa de DDL.
+
+## Validação da interface compartilhada
+
+Com Chrome instalado e a porta 8790 livre, execute na raiz em PowerShell
+
+```powershell
+go build -o bin/server.exe ./cmd/migratex-server
+go build -o bin/migrate.exe ./cmd/migrate
+Set-Location web
+npm.cmd ci
+npm.cmd run lint
+npm.cmd run build
+npm.cmd test
+```
+
+Para incluir PostgreSQL descartável, inicie Docker e defina `$env:MIGRATEX_WEB_E2E="1"` antes de executar os testes. O roteiro usa um perfil temporário e a imagem `postgres:17-bookworm`. Confere a tabela e o histórico após migrations, testa a transferência entre schemas e verifica o bloqueio de atualização entre perfis do mesmo cluster. O fluxo de upgrade bem-sucedido tem testes próprios no Core.
+
+Use `$env:MX_SHOTS="1"` para salvar capturas do ambiente de teste no diretório temporário. O [guia Desktop](desktop.md) descreve os atalhos, o comportamento do teste de conexão e o ensaio WebView2.

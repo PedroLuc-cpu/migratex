@@ -9,6 +9,10 @@ Execute `bin\MigrateX-Setup-x64.exe` no Windows x64 com WebView2 Runtime instala
 3. Em configurações, escolha uma pasta de projeto confiável para usar migrations existentes. Por padrão, o aplicativo prepara `%LOCALAPPDATA%\MigrateX\Projeto\migratex.yaml` e `migrations\`. O cadastro do Desktop é independente do perfil Web.
 4. Para upgrade lógico, selecione a pasta dos binários PostgreSQL com `pg_dump` e `pg_restore`. Esses programas são instalados separadamente. Confira o [guia de upgrade](upgrade/overview.md) e revise o plano antes de confirmar. Um arquivo `upgrade.yaml` do projeto tem precedência sobre a configuração automática.
 
+Use Ctrl+K para buscar páginas, conexões ou operações. Navegue com as setas, abra com Enter e feche com Esc. Em **Configurações → Aparência**, escolha claro, escuro ou o tema do sistema. A preferência fica no dispositivo.
+
+O botão **Testar conexão** usa o cadastro salvo. Salve as edições antes de testar. Uma falha genérica indica que o serviço não detalhou a causa. Confira endereço, porta, TLS e credenciais. Ao editar, informe a senha novamente se mudar host, porta, usuário ou TLS.
+
 Use Ctrl+1 a Ctrl+5 para painel, conexões, explorador, migrations e operações. Ctrl+, abre os ajustes. Trocar de tela preserva o trabalho em segundo plano. Aguarde a conclusão antes de encerrar. Depois de uma interrupção, consulte as operações que exigem recuperação e inspecione o banco antes de repetir qualquer ação.
 
 ## Arquitetura e proteção
