@@ -6,6 +6,9 @@ import (
 )
 
 func (configuracao Configuracao) validar() error {
+	if configuracao.Execucao.PermitirEstadoInconsistente || configuracao.Seguranca.PermitirDivergencia {
+		return fmt.Errorf("execution.allow_dirty e safety.allow_checksum_mismatch devem ser false; inspecione o banco e restaure os arquivos antes de usar repair")
+	}
 	switch configuracao.BancoDeDados.Adaptador {
 	case "postgres", "mysql", "sqlserver", "oracle":
 	default:

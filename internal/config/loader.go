@@ -44,6 +44,7 @@ func CarregarLocal(caminho string) (Configuracao, error) {
 	}
 	var configuracao Configuracao
 	configuracao.Execucao.Transacao = true
+	configuracao.Seguranca.ExigirConfirmacao = true
 	decodificador := yaml.NewDecoder(bytes.NewReader(dados))
 	decodificador.KnownFields(true)
 	if erro := decodificador.Decode(&configuracao); erro != nil {

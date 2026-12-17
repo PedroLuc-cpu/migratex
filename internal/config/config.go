@@ -16,6 +16,11 @@ execution:
   timeout: 30s
   allow_dirty: false
 
+safety:
+  require_confirmation: true
+  block_destructive_operations: false
+  allow_checksum_mismatch: false
+
 logging:
   level: info
   format: text
@@ -35,6 +40,11 @@ type Configuracao struct {
 		TempoLimite                 time.Duration `yaml:"timeout"`
 		PermitirEstadoInconsistente bool          `yaml:"allow_dirty"`
 	} `yaml:"execution"`
+	Seguranca struct {
+		ExigirConfirmacao   bool `yaml:"require_confirmation"`
+		BloquearDestrutivas bool `yaml:"block_destructive_operations"`
+		PermitirDivergencia bool `yaml:"allow_checksum_mismatch"`
+	} `yaml:"safety"`
 	Registro struct {
 		Nivel   string `yaml:"level"`
 		Formato string `yaml:"format"`
