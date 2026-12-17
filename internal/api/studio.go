@@ -54,7 +54,22 @@ func (s *Servidor) RestaurarBackup(id, confirmacao string) Resposta {
 	}
 	op := Operacao{ID: rand.Text(), Tipo: "restaurar-backup", Origem: id, Destino: "Análise isolada", Estado: "Pending", Inicio: time.Now().UTC(), Responsavel: "Administrador local", Eventos: []string{"Pending", "Restauração confirmada para o workspace " + id}}
 	return s.agendar(op, false, true, func(ctx context.Context, op *Operacao, avisar func(string)) error {
-		inv, e := studio.Restaurar(ctx, string(claro), b, avisar)
+		if !s.prepararAmbientes() || !s.alterar("Criar ambiente", op.ID, "INSERT INTO ambientes_studio(id,workspace,estado) VALUES(?,?,'Creating')", op.ID, id) {
+			return errors.New("falha ao registrar ambiente")
+		}
+		inv, e := studio.Restaurar(ctx, string(claro), b, avisar, studio.Retencao{ID: op.ID, Registrar: func(container string) error {
+			if !s.alterar("Reter ambiente", op.ID, "UPDATE ambientes_studio SET container=?,estado='Restoring' WHERE id=?", container, op.ID) {
+				return errors.New("falha ao registrar ambiente isolado")
+			}
+			return nil
+		}})
+		estado := "Available"
+		if e != nil {
+			estado = "Failed"
+		}
+		if !s.alterar("Restauração: "+estado, op.ID, "UPDATE ambientes_studio SET estado=?,versao=?,verificado=CURRENT_TIMESTAMP WHERE id=?", estado, inv.Servidor, op.ID) {
+			return errors.New("falha ao salvar estado do ambiente")
+		}
 		if e == nil {
 			inv.Workspace = id
 			op.Resultado = inv

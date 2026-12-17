@@ -2,6 +2,7 @@ package desktop
 
 import (
 	"github.com/pedroluc-cpu/migratex/internal/api"
+	"github.com/pedroluc-cpu/migratex/internal/studio"
 	w "github.com/wailsapp/wails/v2/pkg/runtime"
 	"path/filepath"
 	"strings"
@@ -40,4 +41,8 @@ func (d *Servicos) RestaurarBackup(id, confirmacao string) api.Resposta {
 		return api.Resposta{Erro: "Aplicativo em encerramento"}
 	}
 	return d.s.RestaurarBackup(id, confirmacao)
+}
+
+func (d *Servicos) Inspecionar(id string, p studio.Pedido) api.Resposta {
+	return d.s.Inspecionar(d.ctx, id, p)
 }

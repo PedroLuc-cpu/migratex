@@ -11,6 +11,7 @@ interface Nativo {
   ImportarBackup: Metodo;
   RestaurarBackup: Metodo;
   ListaStudio: Metodo;
+  Inspecionar: Metodo;
   Pronto(): Promise<boolean>;
   Ambiente(): Promise<Ambiente>;
   SelecionarFerramentas(): Promise<string>;
