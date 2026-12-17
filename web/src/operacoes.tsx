@@ -141,9 +141,14 @@ function Detalhe({ id }: { id: string }) {
         {op.Erro && <Alert severity="error">{op.Erro}</Alert>}
         {acesso.data?.admin &&
           !op.Fim &&
-          ["transferir", "comparar", "planejar", "inspecionar"].includes(
-            op.Tipo,
-          ) && (
+          [
+            "importar-backup",
+            "restaurar-backup",
+            "transferir",
+            "comparar",
+            "planejar",
+            "inspecionar",
+          ].includes(op.Tipo) && (
             <Confirmar
               titulo="Solicitar cancelamento"
               desativado={op.Estado === "CancelRequested"}

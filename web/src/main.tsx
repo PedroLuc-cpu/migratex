@@ -36,6 +36,7 @@ import {
   LayoutDashboard,
   Database,
   Network,
+  ArchiveRestore,
   Files,
   GitCompareArrows,
   ArrowRightLeft,
@@ -56,7 +57,8 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { api, cliente, autenticar, consulta } from "./api";
 import "@fontsource-variable/inter";
 import "./estilo.css";
-const Inicio = lazy(() => import("./inicio")),
+const Studio = lazy(() => import("./studio")),
+  Inicio = lazy(() => import("./inicio")),
   Conexoes = lazy(() => import("./conexoes")),
   Explorar = lazy(() => import("./explorar")),
   Migracoes = lazy(() => import("./migracoes")),
@@ -67,6 +69,9 @@ const itens = [
   ["/", "Visão geral", LayoutDashboard],
   ["/conexoes", "Conexões", Database],
   ["/explorar", "Explorador", Network],
+  ...(desktop
+    ? [["/studio", "Migration Studio", ArchiveRestore] as const]
+    : []),
   ["/migrations", "Migrations", Files],
   ["/comparar", "Comparar schemas", GitCompareArrows],
   ["/transferir", "Transferências", ArrowRightLeft],
@@ -231,7 +236,7 @@ function Console({
         <nav>
           {itens.map(([c, n, I], i) => (
             <div key={c}>
-              {[0, 3, 7].includes(i) && (
+              {[0, 3, desktop ? 8 : 7].includes(i) && (
                 <small>
                   {i === 0
                     ? "Ambiente"
@@ -353,6 +358,7 @@ function Console({
               <Limite>
                 <Suspense fallback={<LinearProgress />}>
                   <Routes location={aba}>
+                    {desktop && <Route path="/studio" element={<Studio />} />}
                     <Route path="/" element={<Inicio admin={admin} />} />
                     <Route
                       path="/conexoes"

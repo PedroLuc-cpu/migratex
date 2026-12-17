@@ -88,6 +88,8 @@ export function duracao(o: Op) {
   );
 }
 export const nomes: Record<string, string> = {
+  "importar-backup": "Importação de backup",
+  "restaurar-backup": "Restauração isolada",
   Pending: "Na fila",
   Preparing: "Preparando",
   Validating: "Validando",

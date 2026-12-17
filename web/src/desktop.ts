@@ -8,6 +8,9 @@ type Ambiente = {
   Versao: string;
 };
 interface Nativo {
+  ImportarBackup: Metodo;
+  RestaurarBackup: Metodo;
+  ListaStudio: Metodo;
   Pronto(): Promise<boolean>;
   Ambiente(): Promise<Ambiente>;
   SelecionarFerramentas(): Promise<string>;
@@ -41,6 +44,11 @@ declare global {
         nome: string,
         ouvinte: (op: import("./api").Op) => void,
       ) => () => void;
+      OnFileDrop(
+        fn: (x: number, y: number, caminhos: string[]) => void,
+        alvo: boolean,
+      ): void;
+      OnFileDropOff(): void;
       Quit: () => void;
     };
   }

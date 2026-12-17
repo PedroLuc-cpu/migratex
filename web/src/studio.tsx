@@ -1,0 +1,317 @@
+import { useEffect, useState } from "react";
+import {
+  Alert,
+  Button,
+  LinearProgress,
+  Stack,
+  Typography,
+  TextField,
+  MenuItem,
+  Chip,
+  Box,
+} from "@mui/material";
+import { DataGrid, type GridColDef } from "@mui/x-data-grid";
+import { ptBR } from "@mui/x-data-grid/locales";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { FileUp, FolderOpen, ShieldCheck } from "lucide-react";
+import { Link } from "react-router-dom";
+import { local, resultado } from "./desktop";
+import { consulta, data, type Op } from "./api";
+import { Confirmar, Estado, Retorno, Titulo } from "./comum";
+
+type Backup = {
+  Nome: string;
+  Formato: string;
+  Bytes: number;
+  Versao: string;
+  SGBD: string;
+  SHA256: string;
+  Validacao: string;
+  Importado: string;
+};
+type Objeto = {
+  Nome: string;
+  Tipo: string;
+  Esquema: string;
+  Colunas: number;
+  Indices: number;
+  Restricoes: number;
+  Bytes: number;
+};
+type Inventario = { Servidor: string; Objetos: Objeto[]; Parcial: boolean };
+const campos: GridColDef<Objeto>[] = [
+  { field: "Esquema", headerName: "Schema", width: 145 },
+  { field: "Nome", headerName: "Objeto", minWidth: 175, flex: 1 },
+  { field: "Tipo", width: 150 },
+  { field: "Colunas", type: "number" },
+  { field: "Indices", headerName: "Índices", type: "number" },
+  { field: "Restricoes", headerName: "Restrições", type: "number" },
+  { field: "Bytes", type: "number", width: 120 },
+];
+const validacao: Record<string, string> = {
+  Valid: "Estrutura verificada",
+  Invalid: "Inválido",
+  Unsupported: "Formato não suportado",
+  Warning: "Validação parcial",
+  RequiresManualIntervention: "Requer intervenção",
+};
+function Andamento({ op }: { op: Op }) {
+  return (
+    <>
+      <Stack
+        direction="row"
+        sx={{ alignItems: "center", gap: 2, flexWrap: "wrap" }}
+      >
+        <Estado valor={op.Estado} />
+        <Link to={"/operacoes/" + op.ID}>Histórico da operação</Link>
+      </Stack>
+      {!op.Fim && (
+        <Box role="status" sx={{ my: 2 }}>
+          {op.Eventos.at(-1)}
+          <LinearProgress aria-label="Processando backup" />
+        </Box>
+      )}
+      {op.Erro && <Alert severity="error">{op.Erro}</Alert>}
+    </>
+  );
+}
+function Catalogo({ id }: { id: string }) {
+  const q = consulta<Op<Inventario>>("operations/" + id);
+  const inv = q.data?.Resultado;
+  return (
+    <>
+      <Retorno q={q} />
+      {inv && (
+        <>
+          <Typography variant="h3" sx={{ mt: 2 }}>
+            PostgreSQL {inv.Servidor} · Inventário salvo
+          </Typography>
+          <p>
+            {new Set(inv.Objetos.map((x) => x.Esquema)).size} schemas com
+            objetos ·{" "}
+            {
+              inv.Objetos.filter(
+                (x) => x.Tipo === "Tabela" || x.Tipo === "Particionada",
+              ).length
+            }{" "}
+            tabelas · {inv.Objetos.length} objetos listados
+          </p>
+          {inv.Parcial && (
+            <Alert severity="warning">
+              Inventário parcial. Exibindo os primeiros 5.000 objetos.
+            </Alert>
+          )}
+          <Box sx={{ height: 440, mt: 2 }}>
+            <DataGrid
+              aria-label="Objetos restaurados"
+              localeText={ptBR.components.MuiDataGrid.defaultProps.localeText}
+              rows={inv.Objetos.map((o, id) => ({ ...o, id }))}
+              columns={campos}
+              showToolbar
+              pageSizeOptions={[25, 50, 100]}
+              initialState={{
+                pagination: { paginationModel: { pageSize: 25 } },
+              }}
+            />
+          </Box>
+        </>
+      )}
+    </>
+  );
+}
+export default function Studio() {
+  const [selecionado, selecionar] = useState(""),
+    [tentativa, ver] = useState(""),
+    [aviso, avisar] = useState("");
+  const lista = useQuery({
+    queryKey: ["studio"],
+    queryFn: () => resultado<Op[]>(local().ListaStudio()),
+    refetchInterval: (q) => (q.state.data?.some((x) => !x.Fim) ? 1500 : false),
+  });
+  const itens = lista.data || [],
+    fontes = itens.filter((x) => x.Tipo === "importar-backup");
+  const fonte = fontes.find((x) => x.ID === selecionado) || fontes[0];
+  const historico = itens.filter(
+    (x) => x.Tipo === "restaurar-backup" && x.Origem === fonte?.ID,
+  );
+  const atual = historico.find((x) => x.ID === tentativa) || historico[0];
+  const q = consulta<Op<Backup>>("operations/" + fonte?.ID, !!fonte?.Fim);
+  const b = fonte?.Fim ? q.data?.Resultado : null;
+  const {
+    mutate: importar,
+    isPending,
+    error,
+  } = useMutation({
+    mutationFn: ({
+      pasta,
+      arquivo = "",
+    }: {
+      pasta: boolean;
+      arquivo?: string;
+    }) => resultado<Op | null>(local().ImportarBackup(pasta, arquivo)),
+    onSuccess: async (op) => {
+      if (op) {
+        selecionar(op.ID);
+        ver("");
+        avisar("");
+        await lista.refetch();
+      }
+    },
+  });
+  const ocupado = isPending || itens.some((x) => !x.Fim);
+  useEffect(() => {
+    window.runtime.OnFileDrop((_x, _y, caminhos) => {
+      if (ocupado || caminhos.length !== 1) {
+        avisar("Aguarde a operação atual e solte um único backup.");
+        return;
+      }
+      importar({ pasta: false, arquivo: caminhos[0] });
+    }, true);
+    return () => window.runtime.OnFileDropOff();
+  }, [importar, ocupado]);
+  return (
+    <>
+      <Titulo
+        nome="Database Migration Studio"
+        descricao="Importe um backup PostgreSQL e examine o inventário da restauração isolada."
+      />
+      <Box
+        component="section"
+        sx={{
+          "--wails-drop-target": "drop",
+          "&.wails-drop-target-active": {
+            outline: "2px dashed",
+            outlineColor: "primary.main",
+          },
+        }}
+      >
+        <Stack
+          direction="row"
+          sx={{ gap: 1, flexWrap: "wrap", alignItems: "center" }}
+        >
+          <Button
+            startIcon={<FileUp size={16} />}
+            variant="contained"
+            disabled={ocupado}
+            onClick={() => importar({ pasta: false })}
+          >
+            Importar arquivo
+          </Button>
+          <Button
+            startIcon={<FolderOpen size={16} />}
+            disabled={ocupado}
+            onClick={() => importar({ pasta: true })}
+          >
+            Selecionar diretório
+          </Button>
+          <Typography variant="body2">
+            ou solte aqui um dump SQL, custom, tar ou uma pasta do pg_dump
+          </Typography>
+        </Stack>
+        <p>
+          O arquivo permanece no local original. Mantenha-o disponível. Requer
+          Docker local com a imagem postgres:18-bookworm.
+        </p>
+        {(error || aviso) && (
+          <Alert severity="error">{error?.message || aviso}</Alert>
+        )}
+        <Retorno q={lista} />
+      </Box>
+      {fonte && (
+        <section>
+          <TextField
+            fullWidth
+            select
+            label="Workspace · backup de origem"
+            sx={{ my: 1.5 }}
+            value={fonte.ID}
+            onChange={(e) => {
+              selecionar(e.target.value);
+              ver("");
+            }}
+          >
+            {fontes.map((x) => (
+              <MenuItem key={x.ID} value={x.ID}>
+                {x.Origem} · {data(x.Inicio)} · {x.ID.slice(0, 7)}
+              </MenuItem>
+            ))}
+          </TextField>
+          <Andamento op={fonte} />
+          <Retorno q={q} />
+          {b && (
+            <Stack spacing={1.4} sx={{ mt: 2, alignItems: "flex-start" }}>
+              <strong>
+                {b.SGBD} {b.Versao || "· versão desconhecida"} ·{" "}
+                {b.Formato || "Formato desconhecido"} ·{" "}
+                {b.Bytes.toLocaleString("pt-BR")} bytes
+              </strong>
+              <Chip
+                label={validacao[b.Validacao] || b.Validacao}
+                color={b.Validacao === "Valid" ? "success" : "warning"}
+              />
+              {b.SHA256 && <code>SHA-256 · {b.SHA256}</code>}
+              {fonte.Estado === "Completed" && (
+                <>
+                  <p>
+                    O Studio cria um banco descartável sem rede, salva os
+                    metadados e remove o contêiner. Nenhuma conexão cadastrada
+                    será usada.
+                  </p>
+                  <Confirmar
+                    key={fonte.ID}
+                    titulo="Restaurar em isolamento"
+                    frase={fonte.ID}
+                    desativado={ocupado}
+                    acao={async () => {
+                      const op = await resultado<Op>(
+                        local().RestaurarBackup(fonte.ID, fonte.ID),
+                      );
+                      ver(op.ID);
+                      await lista.refetch();
+                    }}
+                  >
+                    <Typography>
+                      Origem · {b.Nome} · {b.Formato}
+                    </Typography>
+                    <Typography>
+                      Ambiente · PostgreSQL 18 local e descartável
+                    </Typography>
+                    <Alert severity="warning">
+                      Um dump pode executar código. Prossiga apenas se conhecer
+                      e confiar na origem. A validação preliminar não garante a
+                      restauração.
+                    </Alert>
+                  </Confirmar>
+                </>
+              )}
+            </Stack>
+          )}
+        </section>
+      )}
+      {atual && (
+        <section>
+          <Stack direction="row" spacing={1}>
+            <ShieldCheck size={20} />
+            <Typography variant="h2">Banco de análise · isolado</Typography>
+          </Stack>
+          <TextField
+            select
+            fullWidth
+            sx={{ my: 2 }}
+            label="Restauração"
+            value={atual.ID}
+            onChange={(e) => ver(e.target.value)}
+          >
+            {historico.map((x) => (
+              <MenuItem key={x.ID} value={x.ID}>
+                {data(x.Inicio)} · {x.ID.slice(0, 7)}
+              </MenuItem>
+            ))}
+          </TextField>
+          <Andamento op={atual} />
+          {atual.Estado === "Completed" && <Catalogo id={atual.ID} />}
+        </section>
+      )}
+    </>
+  );
+}
