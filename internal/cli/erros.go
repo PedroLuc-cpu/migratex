@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -33,6 +34,10 @@ func MensagemErro(erro error) string {
 	var arquivo *fs.PathError
 	mensagem := erro.Error()
 	switch {
+	case errors.Is(erro, context.Canceled):
+		return "operação cancelada"
+	case errors.Is(erro, context.DeadlineExceeded):
+		return "tempo limite da operação excedido"
 	case errors.As(erro, &desconhecida):
 		if nome := desconhecida.GetSpecifiedName(); nome != "" {
 			return "opção desconhecida: --" + nome

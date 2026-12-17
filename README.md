@@ -1,6 +1,6 @@
 # MigrateX
 
-O MigrateX é uma ferramenta de linha de comando escrita em Go para gerenciar migrations versionadas de bancos de dados. Na Etapa 1, você pode inicializar projetos locais e criar pares de arquivos SQL. O pacote de descoberta valida e ordena esses arquivos. Nenhum comando se conecta ao banco de dados ou executa SQL.
+O MigrateX é uma ferramenta de linha de comando escrita em Go para gerenciar migrations versionadas de bancos de dados. A CLI cria pares de arquivos SQL locais e executa migrations no PostgreSQL com histórico, reversão e verificação de integridade.
 
 ## Compilação e instalação
 
@@ -80,10 +80,10 @@ logging:
   format: text
 ```
 
-- **Banco de dados** — O campo `database.driver` aceita `postgres`, `mysql`, `sqlserver` e `oracle`. Nesta etapa, o MigrateX apenas valida esses valores.
+- **Banco de dados** — O campo `database.driver` aceita `postgres`, `mysql`, `sqlserver` e `oracle`. Os comandos de banco exigem `postgres`. Os demais valores são aceitos somente na configuração local.
 - **Conexão** — O campo `database.dsn` é obrigatório. Você pode manter `${DATABASE_URL}` no arquivo e criar migrations sem definir a variável. Ao carregar a configuração completa, o pacote Go substitui as referências pelos valores das variáveis de ambiente e rejeita variáveis ausentes ou vazias. Mantenha as credenciais fora do controle de versão.
 - **Migrations** — Os campos `directory` e `table` são obrigatórios. O MigrateX interpreta caminhos relativos em `directory` a partir da pasta que contém o arquivo YAML.
-- **Execução** — O campo `timeout` exige uma duração positiva no formato do Go, como `30s` ou `2m`. Por padrão, `transaction` vale `true` e `allow_dirty` vale `false`. Essas opções ficam reservadas para etapas futuras.
+- **Execução** — O campo `timeout` exige uma duração positiva no formato do Go, como `30s` ou `2m`. Por padrão, `transaction` vale `true` e `allow_dirty` vale `false`. `timeout` vale separadamente para conexão, espera pelo lock, planejamento, confirmação e cada migration. `allow_dirty` está reservado e não desativa nenhuma validação.
 - **Logs** — Os níveis aceitos são `debug`, `info`, `warn` e `error`. Os formatos disponíveis são `text` e `json`. As mensagens de diagnóstico vão para `stderr`.
 
 O MigrateX rejeita campos desconhecidos e arquivos com mais de um documento YAML.
@@ -98,6 +98,56 @@ A descoberta examina apenas o diretório indicado. Ela rejeita subdiretórios, n
 
 Consulte a [documentação de arquitetura](docs/architecture.md) para entender as responsabilidades dos pacotes e o tratamento de falhas.
 
-## Próximas etapas
+## PostgreSQL
 
-O planejamento inclui adaptadores para bancos de dados, execução de migrations pendentes, histórico, reversão de alterações (rollback), validação de integridade por checksum e integração com pipelines de CI/CD. A previsão é começar por PostgreSQL, MySQL e SQL Server e adicionar Oracle posteriormente.
+Configure `DATABASE_URL` no ambiente do processo. Para desenvolvimento local, um exemplo de DSN é `postgres://usuario@localhost:5432/aplicacao?sslmode=disable`. Use TLS adequado ao ambiente e injete senhas pelo gerenciador de segredos. O usuário precisa de acesso ao banco, ao esquema, à tabela interna e aos objetos alterados pelos scripts.
+
+Depois de editar os arquivos UP e DOWN, consulte o estado e aplique as migrations desejadas.
+
+```sh
+migrate status
+migrate up --steps 3
+migrate up
+migrate history --limit 20
+migrate status --config ./database/migratex.yaml
+```
+
+- `status` mostra a versão atual, os estados `APPLIED` e `PENDING` e as contagens. Inconsistências interrompem a consulta com erro.
+- `up` aplica todas as pendentes por versão crescente. A primeira falha interrompe a sequência. As etapas já confirmadas permanecem aplicadas.
+- `history` lista as aplicações ainda vigentes, das mais recentes às mais antigas. Funciona mesmo se os arquivos tiverem sido removidos. Sem `--limit`, mostra todos os registros.
+
+### Reversão
+
+```sh
+migrate down
+migrate down --steps 3
+migrate down --steps 3 --force
+```
+
+Por padrão, `down` reverte a maior versão aplicada. Com `--steps`, reverte até o limite indicado em ordem decrescente. Se houver mais de uma reversão, digite `sim` para confirmar. Em automações, `--force` dispensa apenas essa pergunta. Os limites explícitos devem ser positivos. Um DOWN bem-sucedido remove o registro e torna a versão pendente novamente.
+
+### Histórico e checksums
+
+Na primeira operação de banco, inclusive uma consulta, o MigrateX cria `migratex_schema_migrations` no esquema atual. Para personalizar, defina `migrations.table` com até 63 caracteres ASCII, começando por letra ou sublinhado e usando apenas letras, dígitos e sublinhados. Reserve a tabela para a ferramenta.
+
+| Coluna | Tipo | Conteúdo |
+| --- | --- | --- |
+| `version` | VARCHAR(14) | Chave primária |
+| `name` | VARCHAR(255) | Nome da migration |
+| `checksum` | VARCHAR(64) | SHA-256 hexadecimal do UP |
+| `checksum_down` | VARCHAR(64) | SHA-256 hexadecimal do DOWN |
+| `applied_at` | TIMESTAMPTZ | Data de aplicação, padrão NOW() |
+| `execution_time_ms` | BIGINT | Duração do SQL em milissegundos |
+| `success` | BOOLEAN | Sucesso, padrão TRUE |
+
+Todos os campos são obrigatórios. O histórico só recebe aplicações concluídas. Mudanças de espaços ou quebras de linha alteram o checksum. Em caso de divergência, recupere os arquivos originais do controle de versão e crie uma nova migration para fazer ajustes.
+
+### Transações e concorrência
+
+Por padrão, cada script e a alteração correspondente no histórico usam uma única transação. Não inclua `BEGIN`, `COMMIT` ou `ROLLBACK` nos scripts. Para comandos incompatíveis com transações, como `CREATE INDEX CONCURRENTLY`, use uma migration de um único comando e uma configuração com `execution.transaction: false`. Nesse modo, SQL e histórico podem divergir em caso de falha. Inspecione o esquema antes de repetir.
+
+O PostgreSQL recebe cada script inteiro, inclusive blocos PL/pgSQL. Um advisory lock de sessão serializa operações no mesmo banco, esquema e tabela. Use conexão direta ou um proxy com afinidade de sessão. Consulte as [decisões de arquitetura do motor](docs/architecture/motor.md).
+
+## Testes de integração
+
+Com Docker ativo e acessível, execute `go test -count=1 -v ./internal/database/postgres -run TestIntegracaoPostgres`. O Testcontainers cria um PostgreSQL 16 descartável, sem usar a sua `DATABASE_URL`. Se o Docker estiver indisponível, o teste aparece como `SKIP`. Confira se o resultado individual foi `PASS` antes de considerar a integração validada.
