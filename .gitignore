@@ -1,0 +1,4 @@
+/bin/
+/migrate
+/migrate.exe
+.env
