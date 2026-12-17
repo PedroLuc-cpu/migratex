@@ -1,5 +1,6 @@
 const { spawn } = require("node:child_process");
 const {
+  writeFileSync,
   mkdtempSync,
   readFileSync,
   existsSync,
@@ -11,6 +12,11 @@ const { once } = require("node:events");
 const assert = require("node:assert/strict");
 const pasta = mkdtempSync(join(tmpdir(), "mx-window-"));
 const exe = resolve("../bin/mx-ensaio.exe");
+if (process.env.MIGRATEX_STUDIO_E2E === "1")
+  writeFileSync(
+    join(pasta, "exemplo.sql"),
+    "--\n-- PostgreSQL database dump\n--\nCREATE TABLE clientes_ensaio(id int primary key);\n-- PostgreSQL database dump complete\n",
+  );
 async function sessao(esperado) {
   const resultado = join(pasta, "resultado.txt");
   if (existsSync(resultado)) unlinkSync(resultado);
@@ -19,7 +25,7 @@ async function sessao(esperado) {
     cwd: pasta,
     env: { ...process.env, LOCALAPPDATA: pasta, APPDATA: pasta },
   });
-  const prazo = setTimeout(() => processo.kill(), 50000);
+  const prazo = setTimeout(() => processo.kill(), 95000);
   const [codigo] = await once(processo, "exit");
   clearTimeout(prazo);
   assert.equal(codigo, 0);

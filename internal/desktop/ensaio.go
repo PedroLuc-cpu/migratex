@@ -4,6 +4,7 @@ package desktop
 
 import (
 	"context"
+	"github.com/pedroluc-cpu/migratex/internal/api"
 	w "github.com/wailsapp/wails/v2/pkg/runtime"
 	"os"
 	"path/filepath"
@@ -12,6 +13,13 @@ import (
 
 const instancia = "576e7732-95c7-4ec7-bc97-bab096d5463c"
 
+// O ensaio usa apenas o arquivo do perfil temporário e dispensa o seletor nativo.
+func (d *Servicos) EnsaioStudio() api.Resposta {
+	if os.Getenv("MIGRATEX_STUDIO_E2E") != "1" {
+		return api.Resposta{Codigo: 204}
+	}
+	return d.s.ImportarBackup(filepath.Join(os.Getenv("LOCALAPPDATA"), "exemplo.sql"))
+}
 func aoCarregar(ctx context.Context) {
 	fim := make(chan struct{})
 	w.EventsOnce(ctx, "ensaio-final", func(dados ...interface{}) {
@@ -27,13 +35,13 @@ func aoCarregar(ctx context.Context) {
 		select {
 		case <-fim:
 			return
-		case <-time.After(30 * time.Second):
+		case <-time.After(80 * time.Second):
 			w.Quit(ctx)
 		}
 	}()
 	w.WindowExecJS(ctx, `(async()=>{
 const pausa=()=>new Promise(r=>setTimeout(r,120))
-async function esperar(fn){for(let i=0;i<80;i++){const el=fn();if(el)return el;await pausa()}throw Error("Não encontrado: "+fn.toString()+" "+document.body.innerText.slice(0,350))}
+async function esperar(fn){for(let i=0;i<220;i++){const el=fn();if(el)return el;await pausa()}throw Error("Não encontrado: "+fn.toString()+" "+document.body.innerText.slice(0,350))}
 const texto=t=>esperar(()=>Array.from(document.querySelectorAll('button,span,a,h1,h2')).find(e=>e.offsetWidth&&e.textContent.trim()===t))
 try{
 await texto("Visão geral")
@@ -60,7 +68,20 @@ document.querySelector('nav a[href="#/ajustes"]').click()
 ;(await texto('Criar backup')).click()
 await esperar(()=>document.body.innerText.includes('Backup criado em'))
 document.querySelector('nav a[href="#/"]').click()
-await texto('Nenhuma operação registrada')
+const antes=await servico.ListaStudio()
+if(!antes.Valor.length)await texto('Nenhuma operação registrada')
+const importado=perfis.Valor.length?null:await servico.EnsaioStudio()
+document.querySelector('nav a[href="#/studio"]').click()
+await texto("Database Migration Studio")
+if(importado?.Codigo===202){
+await esperar(()=>document.body.innerText.includes("Validação parcial"))
+;(await texto('Restaurar em isolamento')).click()
+const campo=await esperar(()=>document.querySelector('[role="dialog"] input'))
+Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(campo,importado.Valor.ID)
+campo.dispatchEvent(new Event("input",{bubbles:true}))
+;(await esperar(()=>Array.from(document.querySelectorAll('[role="dialog"] button')).find(el=>el.textContent.includes("Restaurar em isolamento")&&!el.disabled))).click()
+}
+if(antes.Valor.length||importado?.Codigo===202)await esperar(()=>document.body.innerText.includes("clientes_ensaio"))
 if(performance.getEntriesByType('resource').some(e=>e.name.includes('/api/')))throw Error('HTTP inesperado')
 window.runtime.EventsEmit('ensaio-final',perfis.Valor.length?'persistiu':'criou')
 }catch(e){window.runtime.EventsEmit('ensaio-final',String(e))}
