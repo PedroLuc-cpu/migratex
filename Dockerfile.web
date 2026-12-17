@@ -1,0 +1,10 @@
+# Artefatos gerados na raiz com npm e Go para Linux.
+FROM postgres:18-bookworm
+WORKDIR /opt/migratex
+COPY bin/migratex-server-linux /usr/local/bin/migratex-server
+COPY web/dist/ web/dist/
+RUN chmod 0555 /usr/local/bin/migratex-server && install -d -m 0700 -o postgres -g postgres /opt/migratex/.migratex-web && chown postgres:postgres /opt/migratex
+USER postgres
+STOPSIGNAL SIGTERM
+ENTRYPOINT ["/usr/local/bin/migratex-server"]
+CMD []

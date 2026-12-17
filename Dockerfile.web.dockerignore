@@ -1,0 +1,8 @@
+**
+!bin/
+bin/*
+!bin/migratex-server-linux
+!web/
+web/*
+!web/dist/
+!web/dist/**
