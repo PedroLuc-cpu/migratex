@@ -1,5 +1,13 @@
 # MigrateX
 
+## MigrateX Desktop
+
+No Windows x64, execute `bin/MigrateX-Setup-x64.exe` após gerar o pacote. O [guia do Desktop](docs/desktop.md) explica a instalação, a primeira conexão PostgreSQL e a recuperação do perfil local. O aplicativo abre em janela própria e dispensa o servidor Web.
+
+## MigrateX Web
+
+O [guia do console local](docs/web.md) explica como compilar o frontend React, configurar os tokens e o cofre de conexões, executar `migratex-server` e usar a API. O console atende PostgreSQL e compartilha os motores de migrations e upgrades com a CLI.
+
 ## Atualização de versões do PostgreSQL
 
 O [Database Upgrade Manager](docs/upgrade/overview.md) planeja e executa atualizações lógicas e físicas. Configure [upgrade.yaml](docs/upgrade/postgresql.md) e consulte os [comandos e o painel local](docs/upgrade/cli.md). Antes de executar, leia os [limites](docs/upgrade/limitations.md) e prepare a [recuperação](docs/upgrade/backup-recovery.md).

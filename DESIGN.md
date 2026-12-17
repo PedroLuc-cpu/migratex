@@ -1,0 +1,2 @@
+# Console de operações
+Modo Operate. Em escritórios iluminados, a leitura prolongada pede fundo claro, divisórias finas, texto grafite e ações em azul-petróleo. O tema escuro atende plantões. A marca reúne duas rotas em cruzamento. Use Inter para controles e números tabulares, monoespaçada para identificadores e SQL. Reserve verde para disponibilidade, âmbar para revisão e vermelho para falha. Combine cor com legenda. Priorize listas filtráveis, navegação persistente e uma ação principal por contexto.
