@@ -17,6 +17,9 @@ func NovoComandoRaiz() *cobra.Command {
 	}
 	raiz.CompletionOptions.DisableDefaultCmd = true
 	raiz.AddCommand(comandoInicializar(), comandoCriar(), comandoVersao(),
+		comandoBanco("baseline", "Registrar migrations existentes sem executar SQL"),
+		comandoBanco("repair", "Corrigir o histórico após inspeção manual"),
+		comandoBanco("validate", "Verificar a integridade sem modificar o banco"),
 		comandoBanco("up", "Aplicar migrations pendentes"),
 		comandoBanco("down", "Reverter migrations aplicadas"),
 		comandoBanco("status", "Consultar o estado das migrations"),

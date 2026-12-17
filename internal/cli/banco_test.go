@@ -50,3 +50,21 @@ func TestRelatorios(teste *testing.T) {
 		teste.Fatal(erro, saida.String())
 	}
 }
+
+func TestOpcoesDeRecuperacao(teste *testing.T) {
+	for _, caso := range []struct {
+		argumentos []string
+		trecho     string
+	}{
+		{[]string{"repair", "--mark-applied", "--mark-rolled-back", "--force"}, "escolha apenas"},
+		{[]string{"baseline", "--version="}, "não pode ser vazia"},
+		{[]string{"validate", "--strict", "--config", "arquivo-inexistente.yaml"}, "ler a configuração"},
+		{[]string{"repair", "--version", "20261217090000", "--force", "--config", "arquivo-inexistente.yaml"}, "ler a configuração"},
+	} {
+		raiz := NovoComandoRaiz()
+		raiz.SetArgs(caso.argumentos)
+		if erro := raiz.Execute(); erro == nil || !strings.Contains(erro.Error(), caso.trecho) {
+			teste.Fatal(caso.argumentos, erro)
+		}
+	}
+}

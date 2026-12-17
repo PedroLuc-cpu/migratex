@@ -33,13 +33,17 @@ func exibirEstado(saida io.Writer, plano []migration.Etapa) error {
 
 func exibirHistorico(saida io.Writer, registros []migration.Registro) error {
 	tabela := tabwriter.NewWriter(saida, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(tabela, "VERSÃO\tNOME\tDATA (UTC)\tTEMPO\tRESULTADO")
+	fmt.Fprintln(tabela, "VERSÃO\tNOME\tDATA (UTC)\tTEMPO\tORIGEM\tRESULTADO\tDETALHE")
 	for _, registro := range registros {
 		resultado := "SUCESSO"
-		if !registro.Sucesso {
-			resultado = "FALHA"
+		data := registro.AplicadaEm
+		if registro.Estado == migration.Incompleta {
+			resultado = "DIRTY " + registro.Direcao
+			data = registro.Inicio
+		} else if !registro.Sucesso {
+			resultado = "INCONSISTENTE"
 		}
-		fmt.Fprintf(tabela, "%s\t%s\t%s\t%d ms\t%s\n", registro.Versao, registro.Nome, registro.AplicadaEm.UTC().Format(time.RFC3339), registro.TempoMS, resultado)
+		fmt.Fprintf(tabela, "%s\t%s\t%s\t%d ms\t%s\t%s\t%s\n", registro.Versao, registro.Nome, data.UTC().Format(time.RFC3339), registro.TempoMS, registro.Origem, resultado, registro.Motivo)
 	}
 	return tabela.Flush()
 }
