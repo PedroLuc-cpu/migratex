@@ -15,6 +15,10 @@ O botão **Testar conexão** usa o cadastro salvo. Salve as edições antes de t
 
 Use Ctrl+1 a Ctrl+5 para painel, conexões, explorador, migrations e operações. Ctrl+, abre os ajustes. Trocar de tela preserva o trabalho em segundo plano. Aguarde a conclusão antes de encerrar. Depois de uma interrupção, consulte as operações que exigem recuperação e inspecione o banco antes de repetir qualquer ação.
 
+## Database Migration Studio
+
+Abra **Migration Studio** para importar um dump PostgreSQL e consultar seu inventário. O [guia de importação](studio.md) descreve a preparação do Docker local, os formatos aceitos, a confirmação da restauração e os limites do isolamento.
+
 ## Arquitetura e proteção
 
 Wails incorpora os recursos React compilados pelo Vite. Os métodos Go em `internal/desktop` chamam os serviços compartilhados com a Web diretamente, sem escutar uma porta HTTP. Eventos do Wails sinalizam mudanças. O SQLite local mantém histórico e estado. O Core permanece independente da janela.
