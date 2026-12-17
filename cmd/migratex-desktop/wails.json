@@ -1,0 +1,13 @@
+{
+  "name": "MigrateX",
+  "outputfilename": "MigrateX",
+  "frontend:dir": "../../web",
+  "frontend:install": "",
+  "frontend:build": "npm run desktop",
+  "wailsjsdir": ".",
+  "info": {
+    "companyName": "MigrateX",
+    "productName": "MigrateX Desktop",
+    "productVersion": "0.1.0"
+  }
+}
