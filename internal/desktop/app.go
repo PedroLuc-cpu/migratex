@@ -46,6 +46,7 @@ func Executar(arquivos fs.FS) error {
 		d.log.Info("iniciado", "versao", Versao)
 	}
 	return wails.Run(&options.App{Title: "MigrateX Desktop", OnDomReady: aoCarregar, Width: 1360, Height: 860, MinWidth: 860, MinHeight: 620,
+		DragAndDrop: &options.DragAndDrop{EnableFileDrop: true},
 		SingleInstanceLock: &options.SingleInstanceLock{UniqueId: instancia, OnSecondInstanceLaunch: func(options.SecondInstanceData) {
 			<-d.pronto
 			if d.ctx != nil {
