@@ -1,3 +1,20 @@
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { TextField, Checkbox, FormControlLabel } from "@mui/material";
+import { Expansivel, Estado } from "./comum";
+const schema = z.string().refine((v) => !!v.trim(), "Informe o schema.");
+const regras = z
+  .object({
+    Origem: z.string().min(1, "Selecione a origem."),
+    Destino: z.string().min(1, "Selecione o destino."),
+    EsquemaOrigem: schema,
+    EsquemaDestino: schema,
+  })
+  .refine((v) => v.Origem !== v.Destino, {
+    path: ["Destino"],
+    message: "Selecione uma conexão diferente.",
+  });
 import { useState } from "react";
 import { Button, Alert } from "@mui/material";
 import { Link, useNavigate } from "react-router-dom";
@@ -24,18 +41,27 @@ export default function Dados({
   admin: boolean;
   transferencia: boolean;
 }) {
-  const [p, set] = useState({
-      Origem: "",
-      Destino: "",
-      EsquemaOrigem: "public",
-      EsquemaDestino: "public",
+  const {
+      watch,
+      setValue,
+      handleSubmit,
+      formState: { errors, isSubmitting },
+    } = useForm<z.infer<typeof regras>>({
+      resolver: zodResolver(regras),
+      defaultValues: {
+        Origem: "",
+        Destino: "",
+        EsquemaOrigem: "public",
+        EsquemaDestino: "public",
+      },
     }),
+    p = watch(),
     [id, salvar] = useState(""),
     [tabelas, selecionar] = useState<string[]>([]),
     [erro, falha] = useState(""),
     [filtro, buscar] = useState("");
   function campo(k: keyof typeof p, v: string) {
-    set({ ...p, [k]: v });
+    setValue(k, v, { shouldValidate: true });
     salvar("");
     selecionar([]);
   }
@@ -43,7 +69,8 @@ export default function Dados({
     op = q.op,
     v = op?.Resultado,
     ir = useNavigate(),
-    destino = conexoes().data?.find((c) => c.ID === p.Destino)?.Nome || "";
+    perfis = conexoes().data,
+    destino = perfis?.find((c) => c.ID === p.Destino)?.Nome || "";
   const lista =
     v?.Objetos.filter(
       (d) =>
@@ -64,37 +91,47 @@ export default function Dados({
         <div className="dupla">
           {(["Origem", "Destino"] as const).map((k) => (
             <div key={k}>
-              <Perfil rotulo={k} valor={p[k]} mudar={(v) => campo(k, v)} />
-              <label>
-                Schema
-                <input
-                  value={p[`Esquema${k}`]}
-                  onChange={(e) => campo(`Esquema${k}`, e.target.value)}
-                />
-              </label>
+              <Perfil
+                rotulo={k}
+                valor={p[k]}
+                desativado={isSubmitting}
+                erro={errors[k]?.message}
+                mudar={(v) => campo(k, v)}
+              />
+              <TextField
+                fullWidth
+                sx={{ mt: 2 }}
+                disabled={isSubmitting}
+                error={!!errors[`Esquema${k}`]}
+                helperText={errors[`Esquema${k}`]?.message}
+                label={"Schema de " + k.toLowerCase()}
+                value={p[`Esquema${k}`]}
+                onChange={(e) => campo(`Esquema${k}`, e.target.value)}
+              />
             </div>
           ))}
         </div>
         <div className="acoes">
           <Button
             variant="contained"
-            disabled={
-              !admin || !p.Origem || !p.Destino || p.Origem === p.Destino
-            }
-            onClick={async () => {
+            loading={isSubmitting}
+            disabled={!admin || (!!id && !op?.Fim && !q.error)}
+            onClick={handleSubmit(async () => {
+              salvar("");
               try {
                 falha("");
                 selecionar([]);
                 salvar(await iniciar({ ...p, Tipo: "comparar" }));
               } catch (e) {
-                falha(String(e));
+                falha(e instanceof Error ? e.message : String(e));
               }
-            }}
+            })}
           >
             {transferencia ? "Ver tabelas" : "Comparar"}
           </Button>
           {id && <Link to={"/operacoes/" + id}>Ver operação</Link>}
         </div>
+        {q.atual && <Estado valor={q.atual.Estado} />}
         <Retorno q={q} />
         {(erro || op?.Erro) && (
           <Alert severity="error">{erro || op?.Erro}</Alert>
@@ -102,43 +139,51 @@ export default function Dados({
       </section>
       {v && (
         <section>
-          <label>
-            Filtrar objetos
-            <input value={filtro} onChange={(e) => buscar(e.target.value)} />
-          </label>
+          <TextField
+            label="Filtrar objetos"
+            value={filtro}
+            onChange={(e) => buscar(e.target.value)}
+          />
+
           <p>
             {lista.length} objetos · exibição limitada a 200 resultados por
             filtro
           </p>
           {lista.slice(0, 200).map((d) =>
             transferencia && d.Origem ? (
-              <label key={d.Nome} className="linha">
-                <span>
-                  <input
-                    type="checkbox"
-                    disabled={d.Estado !== "Igual"}
-                    checked={tabelas.includes(d.Origem.Nome)}
-                    onChange={(e) =>
-                      selecionar(
-                        e.target.checked
-                          ? [...tabelas, d.Origem!.Nome]
-                          : tabelas.filter((t) => t !== d.Origem!.Nome),
-                      )
-                    }
-                  />
-                  {d.Nome}
-                </span>
+              <div key={d.Nome} className="linha">
+                <FormControlLabel
+                  label={d.Nome}
+                  control={
+                    <Checkbox
+                      disabled={d.Estado !== "Igual"}
+                      checked={tabelas.includes(d.Origem.Nome)}
+                      onChange={(e) =>
+                        selecionar(
+                          e.target.checked
+                            ? [...tabelas, d.Origem!.Nome]
+                            : tabelas.filter((t) => t !== d.Origem!.Nome),
+                        )
+                      }
+                    />
+                  }
+                />
                 {d.Estado} ·{" "}
                 {d.Origem.Linhas < 0
                   ? "Sem estimativa"
                   : d.Origem.Linhas + " linhas estimadas"}{" "}
                 · {d.Origem.Bytes} bytes
-              </label>
+              </div>
             ) : (
-              <details key={d.Nome}>
-                <summary>
-                  {d.Nome} · {d.Estado}
-                </summary>
+              <Expansivel
+                key={d.Nome}
+                titulo={
+                  <>
+                    {d.Nome}
+                    <Estado valor={d.Estado} />
+                  </>
+                }
+              >
                 <div className="dupla">
                   {[d.Origem, d.Destino].map((o, i) => (
                     <pre key={i}>
@@ -148,7 +193,7 @@ export default function Dados({
                     </pre>
                   ))}
                 </div>
-              </details>
+              </Expansivel>
             ),
           )}
           {!transferencia && (
@@ -165,7 +210,10 @@ export default function Dados({
             desativado={
               !admin || !(transferencia ? tabelas.length : v.Passos.length)
             }
-            titulo={transferencia ? "Transferir dados" : "Aplicar adições"}
+            perfis={[p.Origem, p.Destino].map((id) =>
+              perfis?.find((c) => c.ID === id),
+            )}
+            titulo={transferencia ? "Iniciar transferência" : "Aplicar adições"}
             frase={destino}
             acao={async () =>
               ir(
@@ -181,8 +229,8 @@ export default function Dados({
             }
           >
             <p>
-              Confirme o backup e a janela de manutenção. Esta ação bloqueia
-              tabelas do destino.
+              Schemas {p.EsquemaOrigem} → {p.EsquemaDestino}. Confirme o backup
+              e a janela de manutenção. Esta ação bloqueia tabelas do destino.
             </p>
             <pre>{(transferencia ? tabelas : v.Passos).join("\n")}</pre>
           </Confirmar>
