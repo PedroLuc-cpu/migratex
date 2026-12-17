@@ -1,3 +1,17 @@
+import {
+  CssBaseline,
+  AppBar,
+  Toolbar,
+  Drawer,
+  useMediaQuery,
+  TextField,
+  MenuItem,
+  ButtonBase,
+  Tooltip,
+} from "@mui/material";
+import { useTema, type Preferencia } from "./tema";
+import { Pesquisa } from "./pesquisa";
+import { CampoSenha } from "./dialogos";
 import { Activity as PainelAtivo, useEffect } from "react";
 import { desktop, local as servicos } from "./desktop";
 import { Barra, Preferencias } from "./nativo";
@@ -13,11 +27,9 @@ import {
 } from "react-router-dom";
 import {
   ThemeProvider,
-  createTheme,
   Button,
   IconButton,
   Alert,
-  Dialog,
   LinearProgress,
 } from "@mui/material";
 import {
@@ -98,11 +110,39 @@ class Limite extends Component<{ children: ReactNode }> {
     );
   }
 }
-function Ajustes({ admin }: { admin: boolean }) {
+function Ajustes({
+  admin,
+  preferencia,
+  selecionar,
+}: {
+  admin: boolean;
+  preferencia: Preferencia;
+  selecionar: (p: Preferencia) => void;
+}) {
   const q = consulta<string[][]>("audit", admin);
   return (
     <>
       <h1>Configurações</h1>
+      <section>
+        <h2>Aparência</h2>
+        <TextField
+          select
+          sx={{ mt: 2, minWidth: 220 }}
+          label="Tema"
+          value={preferencia}
+          onChange={(e) => selecionar(e.target.value as Preferencia)}
+        >
+          {(["claro", "escuro", "sistema"] as const).map((v) => (
+            <MenuItem key={v} value={v}>
+              {v === "sistema"
+                ? "Seguir o sistema"
+                : v === "claro"
+                  ? "Claro"
+                  : "Escuro"}
+            </MenuItem>
+          ))}
+        </TextField>
+      </section>
       {desktop && <Preferencias />}
       <section>
         <h2>Instalação local</h2>
@@ -133,6 +173,8 @@ function Ajustes({ admin }: { admin: boolean }) {
   );
 }
 function Console({
+  preferencia,
+  selecionar,
   admin,
   tema,
   escuro,
@@ -140,12 +182,24 @@ function Console({
   admin: boolean;
   tema: () => void;
   escuro: boolean;
+  preferencia: Preferencia;
+  selecionar: (p: Preferencia) => void;
 }) {
   const local = useLocation(),
     ir = useNavigate(),
     [menu, abrir] = useState(false),
     [busca, buscar] = useState(false),
-    [termo, digitar] = useState("");
+    compacto = useMediaQuery("(max-width:1000px)");
+  useEffect(() => {
+    function tecla(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        if (!document.querySelector('[role="dialog"]')) buscar(true);
+      }
+    }
+    window.addEventListener("keydown", tecla);
+    return () => window.removeEventListener("keydown", tecla);
+  }, []);
   const caminho = local.pathname + local.search;
   const [abertas, guardar] = useState<string[]>([]);
   const abas = desktop ? Array.from(new Set([...abertas, caminho])) : [caminho];
@@ -161,14 +215,18 @@ function Console({
   return (
     <div className={desktop ? "console nativo" : "console"}>
       {desktop && <Barra />}
-      {menu && (
-        <button
-          className="fundo"
-          aria-label="Fechar navegação"
-          onClick={() => abrir(false)}
-        />
-      )}
-      <aside className={menu ? "aberto" : ""}>
+      <Drawer
+        variant={compacto ? "temporary" : "permanent"}
+        open={!compacto || menu}
+        onClose={() => abrir(false)}
+        sx={{ width: compacto ? 0 : 218 }}
+        slotProps={{
+          paper: {
+            className: "lateral",
+            sx: { bottom: desktop ? 30 : 0, height: "auto" },
+          },
+        }}
+      >
         <Marca />
         <nav>
           {itens.map(([c, n, I], i) => (
@@ -194,6 +252,7 @@ function Console({
           <span>Instalação local</span>
           {desktop ? (
             <IconButton
+              aria-label="Fechar aplicativo"
               title="Fechar aplicativo"
               onClick={() => window.runtime.Quit()}
             >
@@ -201,6 +260,7 @@ function Console({
             </IconButton>
           ) : (
             <IconButton
+              aria-label="Encerrar sessão"
               title="Encerrar sessão"
               onClick={() => location.reload()}
             >
@@ -208,36 +268,58 @@ function Console({
             </IconButton>
           )}
         </footer>
-      </aside>
+      </Drawer>
       <div className="conteudo">
-        <header>
-          <button
-            className="menu"
-            aria-label="Abrir navegação"
-            onClick={() => abrir(true)}
-          >
-            <Menu />
-          </button>
-          <span>{desktop ? "MigrateX Desktop" : "Console"}</span>
-          <ChevronRight size={15} />
-          <b>{atual}</b>
-          <button
-            className="busca"
-            onClick={() => buscar(true)}
-            aria-label="Buscar página"
-          >
-            <Search size={16} />
-            <span>Buscar página</span>
-          </button>
-          <IconButton title="Alternar tema" onClick={tema}>
-            {escuro ? <Sun size={19} /> : <Moon size={19} />}
-          </IconButton>
-        </header>
+        <AppBar
+          position="static"
+          sx={{ borderBottom: 1, borderColor: "divider" }}
+        >
+          <Toolbar variant="dense" sx={{ gap: 1.4, fontSize: 13 }}>
+            {compacto && (
+              <IconButton
+                aria-label="Abrir navegação"
+                onClick={() => abrir(true)}
+              >
+                <Menu size={18} />
+              </IconButton>
+            )}
+            {!compacto && (
+              <>
+                <span>{desktop ? "MigrateX Desktop" : "Console"}</span>
+                <ChevronRight size={15} />
+              </>
+            )}
+            <b>{atual}</b>
+            <Button
+              variant="outlined"
+              sx={{
+                ml: "auto",
+                borderColor: "divider",
+                color: "text.secondary",
+                gap: 1,
+              }}
+              onClick={() => buscar(true)}
+              aria-label="Buscar página"
+            >
+              <Search size={16} />
+              {!compacto && "Buscar"} <kbd>Ctrl K</kbd>
+            </Button>
+            <Tooltip title="Alternar tema">
+              <IconButton
+                aria-label="Alternar tema"
+                title="Alternar tema"
+                onClick={tema}
+              >
+                {escuro ? <Sun size={19} /> : <Moon size={19} />}
+              </IconButton>
+            </Tooltip>
+          </Toolbar>
+        </AppBar>
         {desktop && (
           <div className="abas">
             {abas.map((a) => (
               <div key={a} className={a === caminho ? "aberta" : ""}>
-                <button onClick={() => ir(a)}>
+                <ButtonBase onClick={() => ir(a)}>
                   {
                     itens.find(
                       ([href]) => href === "/" + a.split("/")[1].split("?")[0],
@@ -248,9 +330,9 @@ function Console({
                     : a.includes("?")
                       ? a.split("=").at(-1)?.slice(0, 5)
                       : ""}
-                </button>
+                </ButtonBase>
                 {abas.length > 1 && (
-                  <button
+                  <ButtonBase
                     aria-label={"Fechar " + a}
                     onClick={() => {
                       const restantes = abas.filter((x) => x !== a);
@@ -259,7 +341,7 @@ function Console({
                     }}
                   >
                     ×
-                  </button>
+                  </ButtonBase>
                 )}
               </div>
             ))}
@@ -317,7 +399,13 @@ function Console({
                     />
                     <Route
                       path="/ajustes"
-                      element={<Ajustes admin={admin} />}
+                      element={
+                        <Ajustes
+                          preferencia={preferencia}
+                          selecionar={selecionar}
+                          admin={admin}
+                        />
+                      }
                     />
                     <Route path="*" element={<p>Página não encontrada.</p>} />
                   </Routes>
@@ -327,32 +415,9 @@ function Console({
           </PainelAtivo>
         ))}
       </div>
-      <Dialog open={busca} onClose={() => buscar(false)}>
-        <section>
-          <label>
-            Buscar página
-            <input
-              autoFocus
-              value={termo}
-              onChange={(e) => digitar(e.target.value)}
-            />
-          </label>
-          {itens
-            .filter(([, n]) => n.toLowerCase().includes(termo.toLowerCase()))
-            .map(([c, n]) => (
-              <Button
-                key={c}
-                fullWidth
-                onClick={() => {
-                  ir(c);
-                  buscar(false);
-                }}
-              >
-                {n}
-              </Button>
-            ))}
-        </section>
-      </Dialog>
+      {busca && (
+        <Pesquisa admin={admin} itens={itens} fechar={() => buscar(false)} />
+      )}
     </div>
   );
 }
@@ -370,8 +435,8 @@ function App() {
       desktop ? true : undefined,
     ),
     [erro, falha] = useState(""),
-    [escuro, mudar] = useState(localStorage.getItem("tema") === "escuro"),
     [espera, aguardar] = useState(false);
+  const { escuro, estilo, selecionar, preferencia } = useTema();
   if (!pronto)
     return (
       <main aria-live="polite">
@@ -379,24 +444,9 @@ function App() {
         <LinearProgress />
       </main>
     );
-  function tema() {
-    localStorage.setItem("tema", escuro ? "claro" : "escuro");
-    mudar(!escuro);
-  }
-  const estilo = createTheme({
-    palette: {
-      mode: escuro ? "dark" : "light",
-      primary: { main: escuro ? "#72dfcc" : "#066a65" },
-    },
-    typography: {
-      fontFamily: "Inter Variable, sans-serif",
-      button: { textTransform: "none", fontWeight: 600 },
-    },
-    shape: { borderRadius: 7 },
-    components: { MuiButton: { defaultProps: { disableElevation: true } } },
-  });
   return (
     <ThemeProvider theme={estilo}>
+      <CssBaseline />
       <div data-tema={escuro ? "escuro" : "claro"}>
         {admin === undefined ? (
           <div className="acesso">
@@ -447,16 +497,13 @@ function App() {
               <LockKeyhole size={24} />
               <h1>Acessar o console</h1>
               <p>Use o token de acesso da sua instalação local.</p>
-              <label>
-                Token de acesso
-                <input
-                  name="token"
-                  required
-                  autoComplete="off"
-                  type="password"
-                  placeholder="Cole seu token"
-                />
-              </label>
+              <CampoSenha
+                name="token"
+                required
+                autoComplete="off"
+                label="Token de acesso"
+                placeholder="Cole seu token"
+              />
               {erro && <Alert severity="error">{erro}</Alert>}
               <Button
                 disabled={espera}
@@ -470,7 +517,13 @@ function App() {
             </form>
           </div>
         ) : (
-          <Console admin={admin} tema={tema} escuro={escuro} />
+          <Console
+            admin={admin}
+            preferencia={preferencia}
+            selecionar={selecionar}
+            tema={() => selecionar(escuro ? "claro" : "escuro")}
+            escuro={escuro}
+          />
         )}
       </div>
     </ThemeProvider>

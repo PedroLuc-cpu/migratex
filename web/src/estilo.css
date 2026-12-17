@@ -1,38 +1,3 @@
-* {
-  box-sizing: border-box;
-}
-[data-tema] {
-  --bg: #f6f8fa;
-  --papel: #fff;
-  --linha: #dfe5ea;
-  --tinta: #172a34;
-  --fraco: #536675;
-  --acento: #036963;
-  --suave: #e1f3f0;
-  --falha: #ad3232;
-  --atencao: #895006;
-  color: var(--tinta);
-  background: var(--bg);
-  font:
-    14px/1.55 "Inter Variable",
-    sans-serif;
-  font-variant-numeric: tabular-nums;
-  min-height: 100dvh;
-  caret-color: var(--acento);
-  scrollbar-color: var(--fraco) var(--bg);
-}
-[data-tema="escuro"] {
-  color-scheme: dark;
-  --papel: #172329;
-  --bg: #10191f;
-  --linha: #34464d;
-  --tinta: #f2f7fa;
-  --fraco: #b0c0c8;
-  --suave: #1a403d;
-  --acento: #73e1ce;
-  --falha: #ff9c95;
-  --atencao: #ffcd84;
-}
 ::selection {
   background: #a1e9de;
   color: #103831;
@@ -45,40 +10,11 @@ a:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-button,
-select,
-input {
-  font: inherit;
-  color: inherit;
-}
-button {
-  cursor: pointer;
-}
-button:focus-visible,
-a:focus-visible,
-input:focus,
-select:focus {
-  outline: 3px solid var(--acento);
-  outline-offset: 2px;
-}
 h1,
 h2,
 h3,
 p {
   margin: 0;
-}
-h1 {
-  font-size: 26px;
-  font-weight: 660;
-  letter-spacing: -0.035em;
-}
-h2 {
-  font-size: 17px;
-  font-weight: 640;
-  letter-spacing: -0.02em;
-}
-h3 {
-  font-size: 14px;
 }
 p {
   color: var(--fraco);
@@ -93,15 +29,12 @@ small {
 }
 .marca,
 .linha,
-header,
-.busca,
 .acoes,
 .titulo,
-nav a,
-.estado {
+nav a {
   display: flex;
-  gap: 10px;
   align-items: center;
+  gap: 10px;
 }
 .marca {
   font-size: 21px;
@@ -146,26 +79,12 @@ nav a,
 .acesso form .marca {
   display: none;
 }
-.acesso label {
-  margin: 30px 0 18px;
+
+.acesso form {
+  display: grid;
+  gap: 16px;
 }
-.acesso input,
-.acesso button {
-  height: 44px;
-}
-aside {
-  width: 226px;
-  position: fixed;
-  inset: 0 auto 0 0;
-  display: flex;
-  flex-direction: column;
-  border-right: 1px solid var(--linha);
-  background: var(--papel);
-  padding: 0 13px;
-  overflow: auto;
-  z-index: 5;
-}
-aside .marca {
+.lateral .marca {
   padding: 20px 12px 8px;
 }
 nav small {
@@ -208,45 +127,34 @@ footer button {
   grid-column: 2;
   grid-row: 1/3;
 }
+
+.console {
+  display: flex;
+}
 .conteudo {
-  margin-left: 226px;
+  min-width: 0;
+  flex: 1;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
 }
-header {
-  border-bottom: 1px solid var(--linha);
-  background: var(--papel);
-  color: var(--fraco);
-  height: 64px;
-  padding: 0 3.5%;
-  font-size: 13px;
-}
-header b {
-  color: var(--tinta);
-  font-weight: 550;
-}
-.menu,
-.busca {
-  background: none;
-  border: 0;
-}
-.menu {
-  display: none;
-}
-.busca {
-  margin-left: auto;
-  border: 1px solid var(--linha);
-  padding: 7px 14px;
-  border-radius: 7px;
-  min-width: 184px;
+.nativo .conteudo {
+  padding-bottom: 30px;
 }
 main {
   padding: 32px 3.5% 72px;
   max-width: 1550px;
-  margin: auto;
+  margin-inline: auto;
+  align-content: start;
+  grid-auto-rows: max-content;
+  overflow: auto;
+  flex: 1;
+  width: 100%;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 21px;
 }
-section,
+main section,
 .painel {
   border: 1px solid var(--linha);
   border-radius: 10px;
@@ -270,37 +178,15 @@ section,
 .acoes {
   flex-wrap: wrap;
   margin: 15px 0;
-  align-items: flex-end;
+  align-items: center;
 }
 .acoes > * {
   max-width: 100%;
 }
-.acoes label {
+
+.acoes > div {
+  min-width: min(180px, 100%);
   flex: 1;
-  min-width: min(155px, 100%);
-}
-.acoes button {
-  min-height: 39px;
-}
-label {
-  font-size: 13px;
-  font-weight: 550;
-  display: block;
-}
-input:not([type="checkbox"]),
-select {
-  width: 100%;
-  font-weight: 430;
-  font-size: 14px;
-  background: var(--papel);
-  border: 1px solid var(--linha);
-  border-radius: 6px;
-  padding: 9px 11px;
-  min-height: 40px;
-}
-label input,
-label select {
-  margin-top: 5px;
 }
 .campos,
 .dupla,
@@ -319,6 +205,8 @@ label select {
   padding: 22px 0;
 }
 .metricas > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
   padding: 0 22px;
   border-left: 1px solid var(--linha);
   color: var(--fraco);
@@ -334,30 +222,7 @@ label select {
   color: var(--tinta);
   letter-spacing: -0.03em;
 }
-.estado {
-  display: inline-flex;
-  font-size: 13px;
-  gap: 7px;
-  font-weight: 550;
-  white-space: nowrap;
-  color: var(--fraco);
-}
-.estado:before {
-  content: "";
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: currentColor;
-}
-.ok {
-  color: var(--acento);
-}
-.ruim {
-  color: var(--falha);
-}
-.atencao {
-  color: var(--atencao);
-}
+
 .vazio {
   text-align: center;
   padding: 56px 10px;
@@ -367,26 +232,6 @@ label select {
 }
 .vazio svg {
   color: var(--acento);
-}
-table {
-  border-collapse: collapse;
-  width: 100%;
-  text-align: left;
-  font-size: 13px;
-}
-th,
-td {
-  border-bottom: 1px solid var(--linha);
-  padding: 12px 10px;
-  white-space: nowrap;
-}
-th {
-  font-weight: 550;
-  color: var(--fraco);
-  background: var(--bg);
-}
-tr:last-child td {
-  border: 0;
 }
 code,
 pre {
@@ -410,135 +255,39 @@ pre {
 .hljs-string {
   color: var(--atencao);
 }
-summary {
-  cursor: pointer;
-  font-weight: 600;
-  padding: 8px 0;
-}
-details {
-  margin: 10px 0;
-}
 .arvore section:first-child {
-  max-height: 70vh;
-}
-.arvore button {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.MuiDialogContent-root label {
-  margin-top: 16px;
-}
-.MuiAlert-root {
-  margin: 10px 0;
-}
-.MuiDataGrid-root {
-  --DataGrid-t-color-border-base: var(--linha);
+  max-height: 65vh;
 }
 .react-flow__node {
   font-size: 12px;
 }
-@media (max-width: 1000px) {
-  .conteudo {
-    margin-left: 0;
+@media (max-width: 760px) {
+  .acesso,
+  .dupla,
+  .arvore,
+  .campos {
+    grid-template-columns: minmax(0, 1fr);
   }
-  aside {
+  .arte {
     display: none;
-  }
-  aside.aberto {
-    display: flex;
-  }
-  .menu {
-    display: block;
-  }
-  .fundo {
-    position: fixed;
-    inset: 0;
-    background: #00182077;
-    border: 0;
-    z-index: 4;
-  }
-  .metricas {
-    grid-template-columns: repeat(2, 1fr);
-    row-gap: 20px;
-  }
-  .metricas > div:nth-child(3) {
-    border: 0;
-  }
-}
-@media (max-width: 700px) {
-  .arte,
-  .busca span,
-  header > span,
-  header > svg,
-  .acesso form > svg {
-    display: none;
-  }
-  .acesso {
-    grid-template-columns: 1fr;
   }
   .acesso form .marca {
     display: flex;
-    margin-bottom: 60px;
   }
-  .busca {
-    min-width: 0;
-    border: none;
-    padding: 7px;
+  .metricas {
+    grid-template-columns: repeat(2, 1fr);
+    row-gap: 12px;
   }
-  .campos,
-  .arvore,
-  .dupla {
-    grid-template-columns: minmax(0, 1fr);
+  main section {
+    padding: 12px;
   }
-  .metricas > div {
-    padding: 0 12px;
-  }
-  .arvore section:first-child {
-    max-height: 285px;
-  }
-  main {
-    padding: 22px 14px 60px;
-    gap: 15px;
-  }
-  section {
-    padding: 15px;
-  }
-  .titulo {
-    align-items: flex-start;
-  }
-  h1 {
-    font-size: 23px;
-  }
-  header {
-    height: 55px;
-  }
-  input:not([type="checkbox"]),
-  select {
-    font-size: 16px;
-  }
-}
-
-.nativo aside {
-  bottom: 30px;
-  width: 207px;
-}
-.nativo .conteudo {
-  margin-left: 207px;
-  padding-bottom: 30px;
 }
 .nativo main {
   padding: 22px 26px 45px;
   gap: 16px;
   max-width: none;
 }
-.nativo header {
-  height: 49px;
-  padding: 0 25px;
-}
-.nativo h1 {
-  font-size: 23px;
-}
-.nativo section {
+.nativo main section {
   border-radius: 6px;
   padding: 15px;
 }
@@ -549,10 +298,7 @@ details {
   padding: 8px 10px;
   margin-bottom: 2px;
 }
-.nativo td,
-.nativo th {
-  padding: 8px;
-}
+
 .rolagem {
   overflow: auto;
   max-height: 52vh;
@@ -570,7 +316,7 @@ details {
   right: 0;
   gap: 18px;
   height: 30px;
-  z-index: 7;
+  z-index: 1201;
   padding: 0 15px;
   background: var(--papel);
   border-top: 1px solid var(--linha);
@@ -618,8 +364,24 @@ details {
   top: 10px;
   right: 15px;
 }
-@media (max-width: 1000px) {
-  .nativo .conteudo {
-    margin-left: 0;
-  }
+mark {
+  background: var(--suave);
+  color: var(--acento);
+  font-weight: 750;
+}
+.conteudo > .abas {
+  flex-shrink: 0;
+}
+
+main section > h2 + .dupla {
+  margin-top: 18px;
+}
+main section > .titulo {
+  margin-bottom: 12px;
+}
+main section > h2:not(:first-child) {
+  margin-top: 16px;
+}
+.arvore section {
+  min-width: 0;
 }

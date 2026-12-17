@@ -8,23 +8,34 @@ import {
   DialogActions,
   LinearProgress,
 } from "@mui/material";
+import { ChevronDown } from "lucide-react";
+import {
+  TextField,
+  MenuItem,
+  Accordion,
+  AccordionSummary,
+  AccordionDetails,
+  Chip,
+  Typography,
+  Stack,
+} from "@mui/material";
 import { nomes, conexoes } from "./api";
 export function Estado({ valor }: { valor: string }) {
   return (
-    <span
-      className={
-        "estado " +
-        (/^(Disponível|Completed|Compatible|applied|Igual)$/.test(valor)
-          ? "ok"
+    <Chip
+      label={nomes[valor] || valor}
+      color={
+        /^(Disponível|Completed|Compatible|applied|Igual)$/.test(valor)
+          ? "success"
           : /Failed|Falha|Recovery|dirty|divergente|Incompatible/.test(valor)
-            ? "ruim"
+            ? "error"
             : /Warning|Revisão|Manual|pending/.test(valor)
-              ? "atencao"
-              : "")
+              ? "warning"
+              : /Running|Validating|Preparing/.test(valor)
+                ? "info"
+                : "default"
       }
-    >
-      {nomes[valor] || valor}
-    </span>
+    />
   );
 }
 export function Titulo({
@@ -39,7 +50,7 @@ export function Titulo({
   return (
     <div className="titulo">
       <div>
-        <h1>{nome}</h1>
+        <Typography variant="h1">{nome}</Typography>
         <p>{descricao}</p>
       </div>
       {children}
@@ -54,39 +65,49 @@ export function Retorno({
   return q.error ? (
     <Alert severity="error">{q.error.message}</Alert>
   ) : q.isFetching ? (
-    <LinearProgress />
+    <LinearProgress aria-label="Carregando dados" />
   ) : null;
 }
 export function Perfil({
   valor,
   mudar,
   rotulo = "Conexão",
+  erro,
+  desativado,
 }: {
   valor: string;
   mudar: (s: string) => void;
   rotulo?: string;
+  erro?: string;
+  desativado?: boolean;
 }) {
   const q = conexoes();
   return (
-    <label>
-      {rotulo}
-      <select value={valor} onChange={(e) => mudar(e.target.value)}>
-        <option value="">Selecione uma conexão</option>
-        {q.data
-          ?.filter(
-            (c) =>
-              !(
-                (rotulo === "Origem" && c.Papel === "Destino") ||
-                (rotulo === "Destino" && c.Papel === "Origem")
-              ),
-          )
-          .map((c) => (
-            <option key={c.ID} value={c.ID}>
-              {c.Nome} · {c.Banco}
-            </option>
-          ))}
-      </select>
-    </label>
+    <TextField
+      select
+      label={rotulo}
+      disabled={desativado}
+      fullWidth
+      error={!!erro || !!q.error}
+      helperText={erro || q.error?.message}
+      value={valor}
+      onChange={(e) => mudar(e.target.value)}
+    >
+      <MenuItem value="">Selecione uma conexão</MenuItem>
+      {q.data
+        ?.filter(
+          (c) =>
+            !(
+              (rotulo === "Origem" && c.Papel === "Destino") ||
+              (rotulo === "Destino" && c.Papel === "Origem")
+            ),
+        )
+        .map((c) => (
+          <MenuItem key={c.ID} value={c.ID}>
+            {c.Nome} · {c.Banco} · {c.Ambiente}
+          </MenuItem>
+        ))}
+    </TextField>
   );
 }
 export function Confirmar({
@@ -95,12 +116,14 @@ export function Confirmar({
   acao,
   children,
   desativado = false,
+  perfis = [],
 }: {
   frase: string;
   titulo: string;
   acao: () => Promise<unknown>;
   children: ReactNode;
   desativado?: boolean;
+  perfis?: (import("./api").Conexao | undefined)[];
 }) {
   const [aberto, abrir] = useState(false),
     [valor, mudar] = useState(""),
@@ -120,17 +143,38 @@ export function Confirmar({
         {titulo}
       </Button>
       <Dialog open={aberto} onClose={() => !ativo && abrir(false)}>
-        <DialogTitle>{titulo}</DialogTitle>
-        <DialogContent>
+        <DialogTitle>{titulo}?</DialogTitle>
+        <DialogContent dividers>
+          <Alert severity="warning">
+            Operação de risco. Confira os dados antes de prosseguir.
+          </Alert>
+          {perfis.map(
+            (c, i) =>
+              c && (
+                <Stack key={i} sx={{ mb: 1 }}>
+                  <strong>
+                    {perfis.length > 1 ? (i ? "Destino · " : "Origem · ") : ""}
+                    {c.Nome} · {c.Ambiente}
+                  </strong>
+                  {c.Host}:{c.Porta} / {c.Banco} · {c.Esquema}
+                </Stack>
+              ),
+          )}{" "}
           {children}
-          <label>
-            Digite {frase} para confirmar
-            <input
-              autoComplete="off"
-              value={valor}
-              onChange={(e) => mudar(e.target.value)}
-            />
-          </label>
+          <TextField
+            fullWidth
+            label="Frase de confirmação"
+            sx={{ mt: 2 }}
+            disabled={ativo}
+            helperText={
+              <>
+                Digite <strong>{frase}</strong> para confirmar.
+              </>
+            }
+            autoComplete="off"
+            value={valor}
+            onChange={(e) => mudar(e.target.value)}
+          />
           {erro && <Alert severity="error">{erro}</Alert>}
         </DialogContent>
         <DialogActions>
@@ -140,23 +184,52 @@ export function Confirmar({
           <Button
             variant="contained"
             color="error"
-            disabled={ativo || valor !== frase}
+            loading={ativo}
+            disabled={ativo || !frase || desativado || valor !== frase}
             onClick={async () => {
               ocupar(true);
               try {
                 await acao();
                 abrir(false);
               } catch (e) {
-                falhou(String(e));
+                falhou(e instanceof Error ? e.message : String(e));
               } finally {
                 ocupar(false);
               }
             }}
           >
-            Confirmar
+            {titulo}
           </Button>
         </DialogActions>
       </Dialog>
     </>
+  );
+}
+
+export function Expansivel({
+  titulo,
+  children,
+  aberto = false,
+}: {
+  titulo: ReactNode;
+  children: ReactNode;
+  aberto?: boolean;
+}) {
+  return (
+    <Accordion
+      defaultExpanded={aberto}
+      slotProps={{ transition: { unmountOnExit: true } }}
+    >
+      <AccordionSummary expandIcon={<ChevronDown size={17} />}>
+        <Stack
+          component="span"
+          direction="row"
+          sx={{ alignItems: "center", gap: 1, flexWrap: "wrap" }}
+        >
+          {titulo}
+        </Stack>
+      </AccordionSummary>
+      <AccordionDetails>{children}</AccordionDetails>
+    </Accordion>
   );
 }
