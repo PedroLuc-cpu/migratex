@@ -4,3 +4,5 @@
 .env
 .agents
 AGENTS.md
+/.migratex-upgrade/
+/upgrade.yaml
