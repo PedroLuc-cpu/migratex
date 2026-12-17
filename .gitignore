@@ -6,3 +6,16 @@
 AGENTS.md
 /.migratex-upgrade/
 /upgrade.yaml
+
+/.migratex-web/
+/web/node_modules/
+/web/dist/
+/web/test-results/
+/web/playwright-report/
+/migratex-server.exe
+/cmd/migratex-desktop/assets/dist/
+/cmd/migratex-desktop/build/bin/
+/cmd/migratex-desktop/build/windows/installer/
+/cmd/migratex-desktop/wailsjs/
+/web/wailsjs/
+*.syso
