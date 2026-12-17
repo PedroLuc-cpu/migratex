@@ -41,7 +41,7 @@ func aoCarregar(ctx context.Context) {
 	}()
 	w.WindowExecJS(ctx, `(async()=>{
 const pausa=()=>new Promise(r=>setTimeout(r,120))
-async function esperar(fn){for(let i=0;i<220;i++){const el=fn();if(el)return el;await pausa()}throw Error("Não encontrado: "+fn.toString()+" "+document.body.innerText.slice(0,350))}
+async function esperar(fn){for(let i=0;i<220;i++){const el=fn();if(el)return el;await pausa()}throw Error("Não encontrado: "+fn.toString()+" "+document.body.innerText.slice(-1150))}
 const texto=t=>esperar(()=>Array.from(document.querySelectorAll('button,span,a,h1,h2')).find(e=>e.offsetWidth&&e.textContent.trim()===t))
 try{
 await texto("Visão geral")
@@ -81,7 +81,27 @@ Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(cam
 campo.dispatchEvent(new Event("input",{bubbles:true}))
 ;(await esperar(()=>Array.from(document.querySelectorAll('[role="dialog"] button')).find(el=>el.textContent.includes("Restaurar em isolamento")&&!el.disabled))).click()
 }
-if(antes.Valor.length||importado?.Codigo===202)await esperar(()=>document.body.innerText.includes("clientes_ensaio"))
+if(antes.Valor.length||importado?.Codigo===202){
+await esperar(()=>document.body.innerText.includes("clientes_ensaio"))
+await esperar(()=>document.body.innerText.includes('Objetos por categoria')||document.body.innerText.includes('Reconectar')&&document.body.innerText.includes('Error:'))
+if(!document.body.innerText.includes('Objetos por categoria'))throw Error(document.body.innerText.slice(-1050))
+if(antes.Valor.length){
+const op=antes.Valor.find(o=>o.Tipo==='restaurar-backup'&&o.Estado==='Completed')
+try{
+const escolher=nome=>esperar(()=>Array.from(document.querySelectorAll('[role="button"]')).find(e=>e.offsetWidth&&e.textContent.includes(nome)))
+;(await escolher('Tabela')).click()
+;(await escolher('clientes_ensaio')).click()
+await esperar(()=>document.body.innerText.includes('742819'))
+const inventario=await servico.Inspecionar(op.ID,{Acao:'inventario'})
+if(!inventario.Valor?.Objetos.some(o=>o.Nome==='clientes_ensaio'))throw Error("Falha ao renovar o inventário")
+const negado=await servico.Inspecionar(op.ID,{Acao:'remover',Confirmacao:'errada'})
+if(negado.Codigo!==400)throw Error("Confirmação ignorada")
+}finally{
+const removido=await servico.Inspecionar(op.ID,{Acao:'remover',Confirmacao:op.ID})
+if(removido.Valor!=='Removed')throw Error('Falha na remoção de teste')
+}
+}
+}
 if(performance.getEntriesByType('resource').some(e=>e.name.includes('/api/')))throw Error('HTTP inesperado')
 window.runtime.EventsEmit('ensaio-final',perfis.Valor.length?'persistiu':'criou')
 }catch(e){window.runtime.EventsEmit('ensaio-final',String(e))}

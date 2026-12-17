@@ -15,7 +15,7 @@ const exe = resolve("../bin/mx-ensaio.exe");
 if (process.env.MIGRATEX_STUDIO_E2E === "1")
   writeFileSync(
     join(pasta, "exemplo.sql"),
-    "--\n-- PostgreSQL database dump\n--\nCREATE TABLE clientes_ensaio(id int primary key);\n-- PostgreSQL database dump complete\n",
+    "--\n-- PostgreSQL database dump\n--\nCREATE TABLE clientes_ensaio(id int primary key); INSERT INTO clientes_ensaio VALUES (742819);\n-- PostgreSQL database dump complete\n",
   );
 async function sessao(esperado) {
   const resultado = join(pasta, "resultado.txt");
