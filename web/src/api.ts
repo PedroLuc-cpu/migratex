@@ -106,6 +106,8 @@ export const nomes: Record<string, string> = {
   up: "Aplicação",
   down: "Reversão",
   baseline: "Baseline",
+  "repair-pending": "Reparo · revertida",
+  "repair-applied": "Reparo · aplicada",
   applied: "Aplicada",
   pending: "Pendente",
   dirty: "Incompleta",
