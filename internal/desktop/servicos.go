@@ -67,7 +67,7 @@ func (d *Servicos) SelecionarProjeto() (string, error) {
 	if erro != nil || pasta == "" {
 		return "", erro
 	}
-	if !d.confirmar("Usar o projeto " + pasta + "? Autorize apenas projetos confiáveis. O aplicativo criará migratex.yaml e a pasta de migrations se necessário. O arquivo upgrade.yaml pode indicar executáveis locais.") {
+	if !d.confirmar("Selecionar projeto", "Usar o projeto "+pasta+"? Autorize apenas projetos confiáveis. O aplicativo criará migratex.yaml e a pasta de migrations se necessário. O arquivo upgrade.yaml pode indicar executáveis locais.") {
 		return "", nil
 	}
 	if erro = prepararProjeto(pasta); erro != nil {
@@ -78,9 +78,14 @@ func (d *Servicos) SelecionarProjeto() (string, error) {
 	}
 	return pasta, os.WriteFile(filepath.Join(d.pasta, "projeto.txt"), []byte(pasta), 0600)
 }
-func (d *Servicos) confirmar(texto string) bool {
-	escolha, erro := w.MessageDialog(d.ctx, w.MessageDialogOptions{Title: "MigrateX", Type: w.QuestionDialog, Message: texto, Buttons: []string{"Yes", "No"}, DefaultButton: "No", CancelButton: "No"})
-	return erro == nil && escolha == "Yes"
+func (d *Servicos) confirmar(titulo, texto string) bool {
+	sim, nao := "Sim", "Não"
+	// No Windows o Wails interpreta identificadores fixos e o sistema traduz os botões.
+	if runtime.GOOS == "windows" {
+		sim, nao = "Yes", "No"
+	}
+	escolha, erro := w.MessageDialog(d.ctx, w.MessageDialogOptions{Title: titulo, Type: w.QuestionDialog, Message: texto, Buttons: []string{sim, nao}, DefaultButton: nao, CancelButton: nao})
+	return erro == nil && escolha == sim
 }
 func (d *Servicos) Copiar(texto string) error { return w.ClipboardSetText(d.ctx, texto) }
 func (d *Servicos) AbrirPasta(tipo string) error {
@@ -143,7 +148,7 @@ func (d *Servicos) Restaurar() (bool, error) {
 	if _, erro = validarBackup(arquivo, segredo); erro != nil {
 		return false, erro
 	}
-	if !d.confirmar("Substituir conexões e histórico local ao reiniciar? A base anterior será mantida. Os bancos externos não serão modificados.") {
+	if !d.confirmar("Restaurar base administrativa", "Substituir conexões e histórico local ao reiniciar? A base anterior será mantida. Os bancos externos não serão modificados.") {
 		return false, nil
 	}
 	dados, erro := lerLimitado(arquivo)
@@ -200,7 +205,7 @@ func (d *Servicos) SelecionarFerramentas() (string, error) {
 			return "", fmt.Errorf("ferramenta ausente: %s", nome)
 		}
 	}
-	if !d.confirmar("Confiar nas ferramentas PostgreSQL em " + pasta + "? Esses programas serão executados pela sua conta.") {
+	if !d.confirmar("Autorizar ferramentas PostgreSQL", "Confiar nas ferramentas PostgreSQL em "+pasta+"? Esses programas serão executados pela sua conta.") {
 		return "", nil
 	}
 	if d.s.Ocupado() {
