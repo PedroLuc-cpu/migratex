@@ -13,6 +13,8 @@ import (
 )
 
 type Sessao struct {
+	legado      bool
+	auditoria   string
 	conexao     *pgx.Conn
 	tabela      string
 	nome        string
@@ -56,6 +58,14 @@ func validarTabela(nome string) error {
 
 // ComSessao mantém a mesma conexão desde o bloqueio até o fim da operação.
 func ComSessao(ctx context.Context, configuracao config.Configuracao, operar func(*Sessao) error) (resultado error) {
+	return abrir(ctx, configuracao, false, operar)
+}
+
+func ComLeitura(ctx context.Context, configuracao config.Configuracao, operar func(*Sessao) error) error {
+	return abrir(ctx, configuracao, true, operar)
+}
+
+func abrir(ctx context.Context, configuracao config.Configuracao, leitura bool, operar func(*Sessao) error) (resultado error) {
 	if configuracao.BancoDeDados.Adaptador != "postgres" {
 		return fmt.Errorf("este comando exige database.driver: postgres")
 	}
@@ -82,12 +92,19 @@ func ComSessao(ctx context.Context, configuracao config.Configuracao, operar fun
 		return falha(conectar, "validar conexão e esquema", erro)
 	}
 	cancelar()
-	sessao := &Sessao{conexao: conexao, nome: nome, tabela: pgx.Identifier{esquema, nome}.Sanitize(), transacao: configuracao.Execucao.Transacao, tempoLimite: limite}
+	sessao := &Sessao{auditoria: pgx.Identifier{esquema, nomeAuditoria(nome)}.Sanitize(), conexao: conexao, nome: nome, tabela: pgx.Identifier{esquema, nome}.Sanitize(), transacao: configuracao.Execucao.Transacao, tempoLimite: limite}
 	if erro := sessao.bloquear(ctx); erro != nil {
 		return erro
 	}
 	defer func() { resultado = errors.Join(resultado, sessao.liberar()) }()
-	if erro := sessao.inicializar(ctx); erro != nil {
+	if leitura {
+		consulta, encerrar := context.WithTimeout(ctx, limite)
+		defer encerrar()
+		if _, erro := conexao.Exec(consulta, "SET default_transaction_read_only = on"); erro != nil {
+			return falha(consulta, "ativar sessão somente leitura", erro)
+		}
+	}
+	if erro := sessao.inicializar(ctx, leitura); erro != nil {
 		return erro
 	}
 	return operar(sessao)

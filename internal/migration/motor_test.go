@@ -11,6 +11,7 @@ import (
 )
 
 type sessaoTeste struct {
+	ajustes    []Ajuste
 	registros  []Registro
 	executadas []string
 	falhar     string
@@ -48,7 +49,7 @@ func prepararMotor(teste *testing.T) (Motor, *sessaoTeste, []Etapa) {
 }
 
 func registroTeste(etapa Etapa) Registro {
-	return Registro{Versao: etapa.Versao, Nome: etapa.Nome, Sucesso: true, Checksum: etapa.Checksum, ChecksumDown: etapa.ChecksumDown}
+	return Registro{Inicio: time.Unix(1, 0), AplicadaEm: time.Unix(1, 0), Estado: Aplicada, Origem: "migration", Versao: etapa.Versao, Nome: etapa.Nome, Sucesso: true, Checksum: etapa.Checksum, ChecksumDown: etapa.ChecksumDown}
 }
 
 func TestSelecaoEOrdem(teste *testing.T) {
@@ -127,4 +128,9 @@ func TestIntegridadeAntesDoPrimeiroSQL(teste *testing.T) {
 	if _, erro := motor.Estado(teste.Context()); erro == nil || !strings.Contains(erro.Error(), ultima.Versao) {
 		teste.Fatal(erro)
 	}
+}
+
+func (sessao *sessaoTeste) Ajustar(_ context.Context, ajustes []Ajuste) error {
+	sessao.ajustes = append(sessao.ajustes, ajustes...)
+	return nil
 }

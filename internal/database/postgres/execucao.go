@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -18,12 +19,24 @@ func (sessao *Sessao) Executar(ctx context.Context, etapa migration.Etapa, rever
 	}
 	// Proteção conservadora contra referências diretas acidentais, inclusive em comentários.
 	referencia, _ := regexp.Match("(?i)(^|[^a-z0-9_$])"+regexp.QuoteMeta(sessao.nome)+"([^a-z0-9_$]|$)", conteudo)
-	if referencia {
+	if referencia || bytes.Contains(bytes.ToLower(conteudo), []byte(nomeAuditoria(sessao.nome))) {
 		return fmt.Errorf("o script faz referência à tabela interna %s", sessao.tabela)
 	}
 	if !sessao.transacao {
+		if erro := sessao.iniciar(ctx, sessao.conexao, etapa, reverter); erro != nil {
+			return erro
+		}
 		if erro := sessao.aplicar(ctx, sessao.conexao, conteudo, etapa, reverter); erro != nil {
-			return fmt.Errorf("execução sem transação: verifique possíveis alterações parciais antes de tentar novamente: %w", erro)
+			if !sessao.conexao.IsClosed() && sessao.conexao.PgConn().TxStatus() == 'I' {
+				limpeza, cancelar := context.WithTimeout(context.Background(), sessao.tempoLimite)
+				defer cancelar()
+				// O diagnóstico de aplicar é sanitizado pelo adaptador. Nunca persistir SQL ou erros brutos.
+				_, falhou := sessao.conexao.Exec(limpeza, "UPDATE "+sessao.tabela+" SET error_message=$2 WHERE version=$1 AND execution_status='dirty'", etapa.Versao, erro.Error())
+				if falhou != nil {
+					erro = errors.Join(erro, falha(limpeza, "salvar diagnóstico", falhou))
+				}
+			}
+			return fmt.Errorf("execução sem transação: verifique possíveis alterações parciais e o estado dirty antes de usar repair: %w", erro)
 		}
 		return nil
 	}
@@ -38,6 +51,9 @@ func (sessao *Sessao) Executar(ctx context.Context, etapa migration.Etapa, rever
 			resultado = errors.Join(resultado, falha(limpeza, "desfazer transação", erro))
 		}
 	}()
+	if erro := sessao.iniciar(ctx, transacao, etapa, reverter); erro != nil {
+		return erro
+	}
 	if erro := sessao.aplicar(ctx, transacao, conteudo, etapa, reverter); erro != nil {
 		return erro
 	}

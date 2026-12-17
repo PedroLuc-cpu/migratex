@@ -8,24 +8,24 @@ import (
 
 // Sessao representa uma operação com acesso exclusivo ao histórico.
 type Sessao interface {
+	Ajustar(context.Context, []Ajuste) error
 	Historico(context.Context, int) ([]Registro, error)
 	Executar(context.Context, Etapa, bool) error
 }
 
 type Motor struct {
+	Seguranca   Politica
 	Sessao      Sessao
 	Diretorio   string
 	TempoLimite time.Duration
 }
 
 func (motor Motor) Estado(ctx context.Context) ([]Etapa, error) {
-	consulta, cancelar := context.WithTimeout(ctx, motor.TempoLimite)
-	defer cancelar()
-	registros, erro := motor.Sessao.Historico(consulta, 0)
+	resumo, erro := motor.Validar(ctx, false)
 	if erro != nil {
-		return nil, fmt.Errorf("consultar histórico: %w", erro)
+		return nil, erro
 	}
-	return Planejar(consulta, motor.Diretorio, registros)
+	return resumo.Plano, nil
 }
 
 type Operacao struct {
@@ -47,19 +47,8 @@ func (motor Motor) Executar(ctx context.Context, op Operacao) (int, error) {
 		return 0, erro
 	}
 	fila := selecionar(plano, op.Reverter, op.Limite)
-	if op.Reverter && len(fila) > 1 {
-		if op.Confirmar == nil {
-			return 0, fmt.Errorf("reversão múltipla exige confirmação")
-		}
-		espera, cancelar := context.WithTimeout(ctx, motor.TempoLimite)
-		erro := op.Confirmar(espera, len(fila))
-		if erro == nil {
-			erro = espera.Err()
-		}
-		cancelar()
-		if erro != nil {
-			return 0, erro
-		}
+	if erro := motor.verificarRiscos(ctx, op, fila); erro != nil {
+		return 0, erro
 	}
 	for indice, etapa := range fila {
 		if erro := ctx.Err(); erro != nil {

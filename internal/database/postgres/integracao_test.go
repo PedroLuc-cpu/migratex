@@ -151,22 +151,32 @@ func TestIntegracaoPostgres(teste *testing.T) {
 	configuracao.Execucao.Transacao = false
 	executar(true, 0, 1, "")
 	verificar("usuarios", false, 0)
-	// Uma restrição artificial força falha no INSERT após um script válido.
+	// Uma restrição artificial força falha ao concluir o registro após um script válido.
 	administrar := func(sql string) {
 		teste.Helper()
 		if _, erro := verificacao.Exec(ctx, sql); erro != nil {
 			teste.Fatal(erro)
 		}
 	}
-	administrar("ALTER TABLE historico_teste ADD CONSTRAINT impedir_registro CHECK (false)")
+	administrar("ALTER TABLE historico_teste ADD CONSTRAINT impedir_registro CHECK (NOT success)")
 	configuracao.Execucao.Transacao = true
 	executar(false, 1, 0, "atualizar histórico")
 	verificar("usuarios", false, 0)
 	configuracao.Execucao.Transacao = false
 	executar(false, 1, 0, "alterações parciais")
-	verificar("usuarios", true, 0)
+	verificar("usuarios", true, 1)
+	executar(false, 0, 0, "dirty")
 	administrar("DROP TABLE usuarios")
 	administrar("ALTER TABLE historico_teste DROP CONSTRAINT impedir_registro")
+	erro = ComSessao(ctx, configuracao, func(sessao *Sessao) error {
+		motor := migration.Motor{Sessao: sessao, Diretorio: configuracao.Migracoes.Diretorio, TempoLimite: configuracao.Execucao.TempoLimite}
+		_, erro := motor.Ajustar(ctx, migration.Pedido{Versao: primeira.Versao, Destino: migration.Pendente, Confirmar: func(context.Context, string) error { return nil }})
+		return erro
+	})
+	if erro != nil {
+		teste.Fatal(erro)
+	}
+	verificar("usuarios", false, 0)
 
 	// Um DOWN que falha não pode remover o registro nem confirmar o DROP.
 	configuracao.Execucao.Transacao = true
