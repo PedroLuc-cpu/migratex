@@ -4,7 +4,7 @@
 
 No Windows x64, execute `bin/MigrateX-Setup-x64.exe` após gerar o pacote. O [guia do Desktop](docs/desktop.md) explica a instalação, a primeira conexão PostgreSQL e a recuperação do perfil local. O aplicativo abre em janela própria e dispensa o servidor Web.
 
-O [Database Migration Studio](docs/studio.md) do Desktop importa backups PostgreSQL, testa a restauração em ambiente isolado e mantém o inventário no perfil local.
+O [Database Migration Studio](docs/studio.md) do Desktop importa backups PostgreSQL, mantém o PostgreSQL restaurado no Docker local e oferece o Database Inspector para consultar estrutura e registros em modo de leitura. O perfil local guarda o inventário e a referência ao ambiente.
 
 ## MigrateX Web
 

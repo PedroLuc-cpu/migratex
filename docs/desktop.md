@@ -17,7 +17,7 @@ Use Ctrl+1 a Ctrl+5 para painel, conexões, explorador, migrations e operações
 
 ## Database Migration Studio
 
-Abra **Migration Studio** para importar um dump PostgreSQL e consultar seu inventário. O [guia de importação](studio.md) descreve a preparação do Docker local, os formatos aceitos, a confirmação da restauração e os limites do isolamento.
+Abra **Migration Studio** para importar um dump PostgreSQL e consultar seu inventário. Use o **Database Inspector** para explorar as linhas em modo de leitura. Cada restauração mantém um volume Docker local até a remoção explícita. O [guia de importação](studio.md) descreve a preparação do Docker local, os formatos aceitos, a confirmação da restauração e os limites do isolamento.
 
 ## Arquitetura e proteção
 
