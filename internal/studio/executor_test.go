@@ -72,6 +72,23 @@ func TestExecucaoFisicaStudio(t *testing.T) {
 	if e = par.ExecutarPlano(ctx, pl, p, b, avisar, func() error { return nil }); e != nil {
 		t.Fatal(e)
 	}
+	validacao, err := par.ValidarResultado(ctx, pl, avisar)
+	if err != nil || validacao.Estado == "Failed" || validacao.RegistrosDestino != 1 {
+		t.Fatal(validacao, err)
+	}
+	arquivo := filepath.Join(t.TempDir(), "novo.dump")
+	if err = d.ExportarResultado(ctx, "postgres", arquivo, avisar); err != nil {
+		t.Fatal(err)
+	}
+	if err = d.ExportarResultado(ctx, "postgres", arquivo, avisar); err == nil {
+		t.Fatal("sobrescreveu arquivo")
+	}
+	docker("exec", d.Container, "psql", "-XAt", "-h", "/tmp", "-d", "postgres", "-c", "UPDATE fisica SET id=28")
+	diferente, err := par.ValidarResultado(ctx, pl, avisar)
+	if err != nil || diferente.Estado != "Failed" || diferente.RegistrosOrigem != diferente.RegistrosDestino {
+		t.Fatal(diferente, err)
+	}
+	docker("exec", d.Container, "psql", "-XAt", "-h", "/tmp", "-d", "postgres", "-c", "UPDATE fisica SET id=27")
 	for _, ref := range []Referencia{o, d} {
 		if docker("exec", ref.Container, "psql", "-XAt", "-h", "/tmp", "-d", "postgres", "-c", "SELECT id FROM fisica") != "27" {
 			t.Fatal("registro ausente")

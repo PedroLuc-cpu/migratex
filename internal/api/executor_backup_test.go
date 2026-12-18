@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"github.com/pedroluc-cpu/migratex/internal/studio"
 	"os"
 	"path/filepath"
@@ -15,7 +16,7 @@ func TestExecutarBackupSQL(t *testing.T) {
 	}
 	dir := t.TempDir()
 	caminho := filepath.Join(dir, "original.sql")
-	sql := "--\n-- PostgreSQL database dump\n--\nCREATE TABLE origem(id int PRIMARY KEY); INSERT INTO origem VALUES(47);\n-- PostgreSQL database dump complete\n"
+	sql := "--\n-- PostgreSQL database dump\n--\nCREATE TABLE origem(id int PRIMARY KEY); INSERT INTO origem VALUES(47); CREATE TABLE filhos(id int REFERENCES origem(id), nome text); INSERT INTO filhos VALUES (47,NULL),(47,NULL); CREATE SEQUENCE seq_teste;\n-- PostgreSQL database dump complete\n"
 	if e := os.WriteFile(caminho, []byte(sql), 0600); e != nil {
 		t.Fatal(e)
 	}
@@ -33,6 +34,9 @@ func TestExecutarBackupSQL(t *testing.T) {
 		s.grupo.Wait()
 		op, e := s.registro(r.Valor.(Operacao).ID)
 		if e != nil || op.Estado != estado {
+			if op.Tipo == "exportar-backup" {
+				t.Logf("Relatório: %s", s.RelatorioFinal(op.ID).Valor)
+			}
 			t.Fatal(op, e)
 		}
 		return op.ID
@@ -69,8 +73,24 @@ func TestExecutarBackupSQL(t *testing.T) {
 			if s.ExecutarBackup(p, "incorreta").Codigo != 400 {
 				t.Fatal("confirmação inválida")
 			}
-			esperar(s.ExecutarBackup(p, "EXECUTAR "+p), estado)
+			execucao := esperar(s.ExecutarBackup(p, "EXECUTAR "+p), estado)
 			s.Notificar = nil
+			if cancelar {
+				if s.ValidarBackup(execucao, "").Codigo != 409 {
+					t.Fatal("validação de execução parcial")
+				}
+			} else {
+				arq := filepath.Join(dir, "atualizado.dump")
+				validacao := esperar(s.ValidarBackup(execucao, arq), "CompletedWithWarnings")
+				var rel relatorioFinal
+				if r := s.RelatorioFinal(validacao); r.Codigo != 200 || json.Unmarshal(r.Valor.(json.RawMessage), &rel) != nil || rel.Resultado.RegistrosDestino != 3 || len(rel.Resultado.Tabelas) != 2 {
+					t.Fatal("relatório ausente")
+				}
+				b, e := os.ReadFile(arq)
+				if e != nil || !strings.HasPrefix(string(b), "PGDMP") {
+					t.Fatal("arquivo inválido", e)
+				}
+			}
 			if s.ExecutarBackup(p, "EXECUTAR "+p).Codigo != 409 {
 				t.Fatal("plano repetido")
 			}

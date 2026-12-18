@@ -117,11 +117,20 @@ if(!antes.Valor.length){
 const id=importado.Valor.ID
 const criar=async frase=>servico.PrepararAmbiente(id,"destino","18",frase)
 if((await criar(id)).Codigo!==400)throw Error("Confirmação não validada")
-const r=await criar("destino 18 "+id)
+// O evento final pode chegar antes da liberação do worker.
+const prepararLivre=async iniciar=>{
+ for(let i=0;i<80;i++){
+ const resposta=await iniciar()
+ if(resposta.Codigo!==409||resposta.Erro!=="Aguarde a operação atual")return resposta
+ await pausa()
+ }
+ throw Error("Worker não liberado após a conclusão")
+}
+const r=await prepararLivre(()=>criar("destino 18 "+id))
 if(r.Codigo!==202)throw Error(JSON.stringify(r))
 await esperar(()=>document.body.innerText.includes(r.Valor.ID)&&document.body.innerText.includes("Parar"))
 if((await criar("destino 18 "+id)).Codigo!==409)throw Error("Duplicidade não bloqueada")
-const origem=await servico.PrepararAmbiente(id,"origem","9.3","origem 9.3 "+id)
+const origem=await prepararLivre(()=>servico.PrepararAmbiente(id,"origem","9.3","origem 9.3 "+id))
 if(origem.Codigo!==202)throw Error(JSON.stringify(origem))
 await esperar(()=>document.body.innerText.includes(origem.Valor.ID)&&document.querySelectorAll('button:not(:disabled)').length&&Array.from(document.querySelectorAll('button')).filter(b=>b.textContent==="Parar").length===2)
 ;(await esperar(()=>Array.from(document.querySelectorAll("button")).find(b=>b.textContent==="Analisar compatibilidade"&&!b.disabled))).click()
@@ -153,6 +162,9 @@ execucao.dispatchEvent(new Event("input",{bubbles:true}))
 ;(await esperar(()=>Array.from(document.querySelectorAll('[role="dialog"] button')).find(el=>el.textContent.includes("Executar atualização")&&!el.disabled))).click()
 await esperar(()=>document.body.textContent.includes("Atualização executada."))
 await controlesLivres()
+;(await esperar(()=>Array.from(document.querySelectorAll('button')).find(el=>el.textContent.includes("Validar atualização")&&!el.disabled))).click()
+await esperar(()=>document.body.textContent.includes("Validação concluída com ressalvas"))
+await controlesLivres()
 if((await servico.ExecutarBackup(plano.ID,"EXECUTAR "+plano.ID)).Codigo!==409)throw Error("Execução duplicada")
 }else{
 const origem=antes.Valor.find(o=>o.Tipo==="ambiente-origem"&&o.Estado==="Completed")
@@ -161,6 +173,7 @@ await esperar(()=>document.body.textContent.includes("Preferência salva · Reex
 await esperar(()=>document.body.textContent.includes("Plano aprovado em"))
 await esperar(()=>document.body.textContent.includes("Atualização executada."))
 await controlesLivres()
+await esperar(()=>document.body.textContent.includes("Validação concluída com ressalvas"))
 if((await servico.Inspecionar(origem.ID,{Acao:"remover",Confirmacao:origem.ID})).Valor!=="Removed")throw Error("Origem não removida")
 const destino=antes.Valor.find(o=>o.Tipo==="ambiente-destino"&&o.Estado==="Completed")
 if(!destino)throw Error("Destino não persistido")
