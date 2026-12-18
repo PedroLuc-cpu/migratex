@@ -167,6 +167,17 @@ func (p *progresso) Write(b []byte) (int, error) {
 
 // Para diretórios o manifesto inclui o nome e o tamanho antes dos bytes de cada parte.
 func (f fonte) copiar(ctx context.Context, w io.Writer, avisar func(string)) (string, error) {
+	return f.transmitirBackup(ctx, w, nil, avisar)
+}
+func (f fonte) copiarLocal(ctx context.Context, base string, avisar func(string)) (string, error) {
+	local, e := os.OpenRoot(base)
+	if e != nil {
+		return "", errors.New("diretório de trabalho indisponível")
+	}
+	defer local.Close()
+	return f.transmitirBackup(ctx, io.Discard, local, avisar)
+}
+func (f fonte) transmitirBackup(ctx context.Context, w io.Writer, local *os.Root, avisar func(string)) (string, error) {
 	raiz, e := os.OpenRoot(f.raiz)
 	if e != nil {
 		return "", errors.New("pasta de origem indisponível")
@@ -184,8 +195,10 @@ func (f fonte) copiar(ctx context.Context, w io.Writer, avisar func(string)) (st
 			nome = "backup/" + filepath.ToSlash(item.nome)
 			fmt.Fprintf(h, "%s:%d:", item.nome, item.tamanho)
 		}
-		if e = pacote.WriteHeader(&tar.Header{Name: nome, Size: item.tamanho, Mode: 0600}); e != nil {
-			return "", e
+		if local == nil {
+			if e = pacote.WriteHeader(&tar.Header{Name: nome, Size: item.tamanho, Mode: 0600}); e != nil {
+				return "", e
+			}
 		}
 		info, e := raiz.Lstat(item.nome)
 		if e != nil || !info.Mode().IsRegular() || info.Size() != item.tamanho {
@@ -195,7 +208,18 @@ func (f fonte) copiar(ctx context.Context, w io.Writer, avisar func(string)) (st
 		if e != nil {
 			return "", errors.New("arquivo indisponível")
 		}
-		_, e = io.Copy(io.MultiWriter(h, p, pacote), a)
+		if local == nil {
+			_, e = io.Copy(io.MultiWriter(h, p, pacote), a)
+		} else {
+			if e = local.MkdirAll(filepath.Dir(nome), 0700); e == nil {
+				var dst *os.File
+				dst, e = local.OpenFile(nome, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+				if e == nil {
+					_, e = io.Copy(io.MultiWriter(h, p, dst), a)
+					e = errors.Join(e, dst.Close())
+				}
+			}
+		}
 		if e == nil && (f.Formato == "SQL" || f.Formato == "SQL Cluster") {
 			fim := make([]byte, min(item.tamanho, 4096))
 			if _, e = a.ReadAt(fim, item.tamanho-int64(len(fim))); e == nil && !terminoSQL(fim, f.Formato) {

@@ -27,6 +27,10 @@ func (c *coletor) arquivoFisico(ctx context.Context, f fonte, b Backup) error {
 		c.alerta("Aviso", "Verificação oficial limitada a diretórios PGDATA 18. Nenhum binário incompatível foi usado.")
 		return nil
 	}
+	if Nativo(ctx) {
+		c.alerta("Aviso", "Inspeção física adicional exige o modo Docker")
+		return nil
+	}
 	e = isolar(ctx, f.Bytes, func(a ambiente) error {
 		if e := c.versao(ctx, a, "pg_controldata"); e != nil {
 			return e

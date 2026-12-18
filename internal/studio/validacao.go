@@ -36,6 +36,7 @@ type retrato struct {
 
 const leitura = "BEGIN READ ONLY; SET LOCAL search_path=pg_catalog; SET LOCAL statement_timeout=600000; SET LOCAL timezone='UTC'; SET LOCAL datestyle='ISO, YMD'; SET LOCAL extra_float_digits=3; SET LOCAL bytea_output='hex'; "
 
+// Literais Unicode escapados evitam conversão pela página de código do psql antigo no Windows.
 // Evita OIDs e objetos de sistema. Definições podem mudar de representação entre versões.
 const catalogoValidacao = `
 WITH n AS (SELECT oid,nspname FROM pg_namespace WHERE nspname NOT LIKE 'pg!_%' ESCAPE '!' AND nspname<>'information_schema'),
@@ -44,18 +45,18 @@ itens(tipo,esquema,nome,assinatura) AS (
 SELECT 'schema'::text AS tipo,nspname::text AS esquema,''::text AS nome,''::text AS assinatura FROM n
 UNION ALL SELECT relkind::text,nspname,relname,CASE WHEN relkind IN ('v','m') THEN md5(pg_get_viewdef(oid)) WHEN relkind='i' THEN md5(pg_get_indexdef(oid)) ELSE '' END FROM r WHERE relkind IN ('r','p','v','m','i','I','S','f')
 UNION ALL SELECT 'coluna',nspname,array_to_json(ARRAY[relname::text,attname::text])::text,concat_ws(':',format_type(atttypid,atttypmod),attnotnull,md5(pg_get_expr(adbin,adrelid))) FROM r JOIN pg_attribute a ON attrelid=r.oid LEFT JOIN pg_attrdef ON adrelid=r.oid AND adnum=attnum WHERE attnum>0 AND NOT attisdropped AND relkind IN ('r','p','v','m','f')
-UNION ALL SELECT 'restrição',nspname,array_to_json(ARRAY[relname::text,conname::text])::text,md5(pg_get_constraintdef(c.oid)) FROM r JOIN pg_constraint c ON conrelid=r.oid WHERE contype<>'n'
+UNION ALL SELECT U&'restri\00E7\00E3o',nspname,array_to_json(ARRAY[relname::text,conname::text])::text,md5(pg_get_constraintdef(c.oid)) FROM r JOIN pg_constraint c ON conrelid=r.oid WHERE contype<>'n'
 UNION ALL SELECT 'trigger',nspname,array_to_json(ARRAY[relname::text,tgname::text])::text,md5(pg_get_triggerdef(t.oid)) FROM r JOIN pg_trigger t ON tgrelid=r.oid WHERE NOT tgisinternal
 UNION ALL SELECT 'rotina',nspname,proname||'('||oidvectortypes(proargtypes)||')',md5(prosrc)||':'||format_type(prorettype,NULL) FROM pg_proc p JOIN n ON n.oid=pronamespace
 UNION ALL SELECT 'tipo',nspname,typname,typtype::text FROM pg_type t JOIN n ON n.oid=typnamespace WHERE typelem=0 AND (typtype IN ('e','d','r','m') OR (typtype='c' AND EXISTS (SELECT 1 FROM pg_class WHERE oid=t.typrelid AND relkind='c')))
 UNION ALL SELECT 'enum',nspname,array_to_json(ARRAY[typname::text,enumsortorder::text])::text,md5(enumlabel) FROM pg_enum JOIN pg_type t ON t.oid=enumtypid JOIN n ON n.oid=typnamespace
-UNION ALL SELECT 'extensão',nspname,extname,extversion FROM pg_extension JOIN n ON n.oid=extnamespace
-UNION ALL SELECT 'permissões',nspname,relname,md5(pg_get_userbyid(relowner)||coalesce(relacl::text,'')) FROM r WHERE relkind IN ('r','p','v','m','S')
+UNION ALL SELECT U&'extens\00E3o',nspname,extname,extversion FROM pg_extension JOIN n ON n.oid=extnamespace
+UNION ALL SELECT U&'permiss\00F5es',nspname,relname,md5(pg_get_userbyid(relowner)||coalesce(relacl::text,'')) FROM r WHERE relkind IN ('r','p','v','m','S')
 )
 SELECT row_to_json(x) FROM (SELECT pg_database_size(current_database()) AS bytes,(SELECT json_agg(i) FROM (SELECT * FROM itens LIMIT 100001)i) AS objetos)x`
 
 func consultarValidacao(ctx context.Context, a ambiente, banco, sql string, w io.Writer) error {
-	if a.processo(ctx, nil, w, io.Discard, "exec", a.id, "psql", "-XqAt", "-h", "/tmp", "-d", banco, "-v", "ON_ERROR_STOP=1", "-c", leitura+sql) != nil {
+	if a.executarFluxo(ctx, nil, w, "psql", "-XqAt", "-h", "/tmp", "-d", banco, "-v", "ON_ERROR_STOP=1", "-c", leitura+sql) != nil {
 		return errors.New("falha na leitura de validação. Confira permissões, tipos, espaço temporário e tempo limite")
 	}
 	return nil
@@ -251,7 +252,7 @@ func (r Referencia) ExportarResultado(ctx context.Context, banco, caminho string
 	}()
 	avisar("Exportando banco em formato Custom")
 	soma := sha256.New()
-	if a.processo(ctx, nil, io.MultiWriter(f, soma), io.Discard, "exec", a.id, "pg_dump", "-h", "/tmp", "-Fc", banco) != nil || f.Sync() != nil {
+	if a.executarFluxo(ctx, nil, io.MultiWriter(f, soma), "pg_dump", "-h", "/tmp", "-Fc", banco) != nil || f.Sync() != nil {
 		return errors.New("falha na exportação com pg_dump")
 	}
 	avisar("Verificando arquivo com pg_restore")
@@ -259,7 +260,7 @@ func (r Referencia) ExportarResultado(ctx context.Context, banco, caminho string
 	if e != nil {
 		return errors.New("falha ao reler o arquivo")
 	}
-	if a.processo(ctx, f, io.Discard, io.Discard, "exec", "-i", a.id, "pg_restore", "--file=/dev/null") != nil {
+	if a.executarFluxo(ctx, f, io.Discard, "pg_restore", "--file=/dev/null") != nil {
 		return errors.New("arquivo exportado ilegível pelo pg_restore")
 	}
 	avisar(fmt.Sprintf("SHA-256 · %x", soma.Sum(nil)))

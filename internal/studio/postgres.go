@@ -46,7 +46,10 @@ func (l *limite) Write(p []byte) (int, error) {
 	return n, nil
 }
 
-type ambiente struct{ docker, id, endpoint, serie string }
+type ambiente struct {
+	local                       *instancia
+	docker, id, endpoint, serie string
+}
 
 func (a ambiente) rodar(ctx context.Context, entrada io.Reader, maximo int, args ...string) ([]byte, error) {
 	return a.rodarComDiagnostico(ctx, entrada, maximo, io.Discard, args...)
@@ -61,6 +64,7 @@ func (a ambiente) processo(ctx context.Context, entrada io.Reader, saida, diagno
 		args = append([]string{"--host", a.endpoint}, args...)
 	}
 	c := exec.CommandContext(ctx, a.docker, args...)
+	silencioso(c)
 	c.Stdin = entrada
 	c.Stdout = saida
 	c.Stderr = diagnostico
@@ -68,6 +72,11 @@ func (a ambiente) processo(ctx context.Context, entrada io.Reader, saida, diagno
 	return c.Run()
 }
 func (a ambiente) executar(ctx context.Context, args ...string) ([]byte, error) {
+	if a.local != nil {
+		b := &limite{max: 4 << 20}
+		e := a.local.ferramenta(ctx, nil, b, io.Discard, args[0], args[1:]...)
+		return b.Bytes(), e
+	}
 	return a.rodar(ctx, nil, 4<<20, append([]string{"exec", a.id}, args...)...)
 }
 func motor(ctx context.Context) (ambiente, error) {
@@ -97,6 +106,9 @@ type Retencao struct {
 }
 
 func isolar(ctx context.Context, tamanho int64, fn func(ambiente) error, reter ...Retencao) (erro error) {
+	if Nativo(ctx) {
+		return gerente(ctx).preparar(ctx, "18", tamanho, fn, reter...)
+	}
 	return isolarImagem(ctx, tamanho, fn, imagem, "", reter...)
 }
 func isolarImagem(ctx context.Context, tamanho int64, fn func(ambiente) error, imagem, serie string, reter ...Retencao) (erro error) {
@@ -147,6 +159,9 @@ func isolarImagem(ctx context.Context, tamanho int64, fn func(ambiente) error, i
 	return fn(a)
 }
 func (a ambiente) enviar(ctx context.Context, f fonte, avisar func(string)) (string, error) {
+	if a.local != nil {
+		return f.copiarLocal(ctx, a.local.base, avisar)
+	}
 	r, w := io.Pipe()
 	fim := make(chan error, 1)
 	go func() {
@@ -220,7 +235,7 @@ func Restaurar(ctx context.Context, caminho string, b Backup, avisar func(string
 	if e != nil || f.Categoria != "Lógico" || f.Formato != b.Formato || f.Bytes != b.Bytes || b.SHA256 == "" || (b.Validacao != "Valid" && b.Validacao != "Warning") {
 		return inv, errors.New("reimporte o backup antes de restaurar")
 	}
-	avisar("Preparando PostgreSQL sem rede")
+	avisar("Preparando PostgreSQL de análise")
 	e = isolar(ctx, f.Bytes, func(a ambiente) error {
 		soma, e := a.enviar(ctx, f, avisar)
 		if e != nil {
@@ -244,7 +259,15 @@ func Restaurar(ctx context.Context, caminho string, b Backup, avisar func(string
 			return errors.New("banco restaurado indisponível")
 		}
 		inv.Servidor = strings.TrimSpace(string(v))
-		linhas, e := consultar(catalogo.ConsultaInventario())
+		// O argv do psql no Windows usa a página de código do sistema.
+		var linhas []byte
+		if a.local != nil {
+			buf := &limite{max: 4 << 20}
+			e = a.executarFluxo(ctx, strings.NewReader(catalogo.ConsultaInventario()+";\n"), buf, "psql", "-XqAt", "-d", "analise", "-v", "ON_ERROR_STOP=1")
+			linhas = buf.Bytes()
+		} else {
+			linhas, e = consultar(catalogo.ConsultaInventario())
+		}
 		if e != nil || len(linhas) >= 4<<20 {
 			return errors.New("falha ou excesso de metadados na consulta do catálogo")
 		}
@@ -264,7 +287,11 @@ func Restaurar(ctx context.Context, caminho string, b Backup, avisar func(string
 			inv.Objetos = append(inv.Objetos, o)
 		}
 		if len(reter) > 0 {
-			if _, e = consultar("CREATE ROLE mx_leitor LOGIN; GRANT pg_read_all_data TO mx_leitor; ALTER ROLE mx_leitor SET client_connection_check_interval='500ms'"); e != nil {
+			if a.local != nil {
+				if _, e = consultar("GRANT USAGE ON SCHEMA public TO mx_leitor; GRANT SELECT ON ALL TABLES IN SCHEMA public TO mx_leitor"); e != nil {
+					return errors.New("falha ao configurar leitor local")
+				}
+			} else if _, e = consultar("CREATE ROLE mx_leitor LOGIN; GRANT pg_read_all_data TO mx_leitor; ALTER ROLE mx_leitor SET client_connection_check_interval='500ms'"); e != nil {
 				return errors.New("falha ao criar leitor isolado")
 			}
 		}
@@ -274,6 +301,9 @@ func Restaurar(ctx context.Context, caminho string, b Backup, avisar func(string
 }
 
 func (a ambiente) inicializar(ctx context.Context) error {
+	if a.local != nil {
+		return a.local.inicializar(ctx)
+	}
 	pasta := a.pasta()
 	dados := pasta + "/analise"
 	for _, args := range [][]string{
@@ -292,6 +322,13 @@ func (a ambiente) carregar(ctx context.Context, f fonte, avisar func(string)) er
 	copia := a.pasta() + "/backup"
 	avisar("Restaurando em banco novo")
 	args := []string{"pg_restore", "-h", "/tmp", "-d", "analise", "--no-owner", "--no-privileges", "--exit-on-error", copia}
+	if a.local != nil && f.Formato != "SQL" && a.serie == "9.3" {
+		lista, e := listaRestauracao(ctx, a, copia, avisar)
+		if e != nil {
+			return e
+		}
+		args = append(args[:len(args)-1], lista, copia)
+	}
 	if f.Formato == "SQL" {
 		args = []string{"psql", "-X", "-h", "/tmp", "-d", "analise", "-v", "ON_ERROR_STOP=1", "-f", copia}
 	}
@@ -300,4 +337,36 @@ func (a ambiente) carregar(ctx context.Context, f fonte, avisar func(string)) er
 	}
 
 	return nil
+}
+
+func (a ambiente) executarFluxo(ctx context.Context, entrada io.Reader, saida io.Writer, args ...string) error {
+	if a.local != nil {
+		return a.local.ferramenta(ctx, entrada, saida, io.Discard, args[0], args[1:]...)
+	}
+	prefixo := []string{"exec"}
+	if entrada != nil {
+		prefixo = append(prefixo, "-i")
+	}
+	return a.processo(ctx, entrada, saida, io.Discard, append(append(prefixo, a.id), args...)...)
+}
+func (a ambiente) espaco(ctx context.Context) (int64, error) {
+	if a.local != nil {
+		return livreLocal(a.local.base)
+	}
+	saida, e := a.executar(ctx, "df", "-B1", "--output=avail", a.pasta())
+	campos := strings.Fields(string(saida))
+	if e != nil || len(campos) != 2 {
+		return 0, errors.New("falha ao medir volume")
+	}
+	return strconv.ParseInt(campos[1], 10, 64)
+}
+func (a ambiente) temporario(ctx context.Context, tamanho int64, fn func(ambiente) error) error {
+	if a.local != nil {
+		return gerente(ctx).preparar(ctx, a.serie, tamanho, fn)
+	}
+	img, e := a.imagemRetida(ctx)
+	if e != nil {
+		return e
+	}
+	return isolarImagem(ctx, tamanho, fn, img, a.serie)
 }

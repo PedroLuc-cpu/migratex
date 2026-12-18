@@ -24,6 +24,17 @@ type Filtro struct{ Coluna, Operador, Valor string }
 type Referencia struct{ ID, Container string }
 
 func (r Referencia) localizar(ctx context.Context) (ambiente, bool, error) {
+	if strings.HasPrefix(r.Container, "local:") {
+		g := gerente(ctx)
+		if g == nil || r.Container != "local:"+r.ID {
+			return ambiente{}, false, errors.New("referência local inválida")
+		}
+		n, e := g.abrir(r.ID, "", false)
+		if e != nil {
+			return ambiente{}, false, e
+		}
+		return ambiente{local: n, id: r.ID, serie: n.Serie}, n.fechar != nil, nil
+	}
 	a, e := motor(ctx)
 	if e != nil || !regexp.MustCompile("^[0-9a-f]{64}$").MatchString(r.Container) || r.ID == "" {
 		return a, false, errors.New("referência local indisponível")
@@ -63,6 +74,9 @@ func (r Referencia) controlar(ctx context.Context, acao string) (string, error) 
 	a, ativo, e := r.localizar(ctx)
 	if e != nil {
 		return "Unavailable", e
+	}
+	if a.local != nil {
+		return gerente(ctx).controlar(ctx, a, acao)
 	}
 	if acao == "remover" {
 		if _, e = a.rodar(ctx, nil, 0, "rm", "-fv", a.id); e != nil {
@@ -117,9 +131,17 @@ func (a ambiente) conectar(ctx context.Context, tempo int) (*pgx.Conn, error) {
 	c.Fallbacks = nil
 	c.Password = ""
 	c.RuntimeParams = map[string]string{"search_path": "pg_catalog", "default_transaction_read_only": "on", "statement_timeout": strconv.Itoa(tempo * 1000), "lock_timeout": "2000", "TimeZone": "UTC", "row_security": "off"}
+	if a.local != nil {
+		c.Host = "127.0.0.1"
+		porta, _ := strconv.Atoi(a.local.porta)
+		c.Port = uint16(porta)
+		c.Password = a.local.Leitor
+		return pgx.ConnectConfig(ctx, c)
+	}
 	c.DialFunc = func(_ context.Context, _, _ string) (net.Conn, error) {
 		cliente, remoto := net.Pipe()
 		cmd := exec.CommandContext(ctx, a.docker, "--host", a.endpoint, "exec", "-i", a.id, "perl", "-MIO::Socket::UNIX", "-MIO::Select", "-e", ponte)
+		silencioso(cmd)
 		cmd.Stdout = remoto
 		entrada, e := cmd.StdinPipe()
 		if e == nil {

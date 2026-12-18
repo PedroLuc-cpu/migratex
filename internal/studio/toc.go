@@ -15,7 +15,15 @@ import (
 // saída e os metadados selecionados são enviados ao histórico.
 func (c *coletor) ferramenta(ctx context.Context, a ambiente, nome string, maximo int, args ...string) (string, error) {
 	diagnostico := &limite{max: 8192}
-	saida, e := a.rodarComDiagnostico(ctx, nil, maximo, diagnostico, append([]string{"exec", "-e", "LC_ALL=C", a.id, nome}, args...)...)
+	var saida []byte
+	var e error
+	if a.local != nil {
+		b := &limite{max: maximo}
+		e = a.local.ferramenta(ctx, nil, b, diagnostico, nome, args...)
+		saida = b.Bytes()
+	} else {
+		saida, e = a.rodarComDiagnostico(ctx, nil, maximo, diagnostico, append([]string{"exec", "-e", "LC_ALL=C", a.id, nome}, args...)...)
+	}
 	codigo := 0
 	if e != nil {
 		codigo = -1

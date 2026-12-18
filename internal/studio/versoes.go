@@ -19,6 +19,9 @@ func Serie(v string) string {
 	return p[0]
 }
 func (a ambiente) pasta() string {
+	if a.local != nil {
+		return a.local.base
+	}
 	if a.serie != "" && (strings.HasPrefix(a.serie, "9.") || a.serie < "18") {
 		return pasta + "/data"
 	}
@@ -56,6 +59,9 @@ func catalogoLocal(tags string) []Versao {
 	return lista
 }
 func Versoes(ctx context.Context) ([]Versao, error) {
+	if Nativo(ctx) {
+		return gerente(ctx).versoes(), nil
+	}
 	ctx, fim := context.WithTimeout(ctx, 10*time.Second)
 	defer fim()
 	a, e := motor(ctx)
@@ -135,6 +141,12 @@ func ValidarPapel(papel, serie string, b Backup) error {
 func Preparar(ctx context.Context, papel, serie, caminho string, b Backup, avisar func(string), r Retencao) (string, error) {
 	if e := ValidarPapel(papel, serie, b); e != nil {
 		return "", e
+	}
+	if Nativo(ctx) {
+		if papel == "origem" && b.Formato == "PGDATA" {
+			return "", errors.New("PGDATA requer o modo Docker")
+		}
+		return prepararNativo(ctx, papel, serie, caminho, b, avisar, r)
 	}
 	avisar("Verificando imagem local do PostgreSQL " + serie)
 	ref, e := imagemLocal(ctx, serie)
