@@ -40,6 +40,9 @@ func (s *Servidor) PrepararAmbiente(id, papel, serie, confirmacao string) Respos
 	}
 	return s.agendar(op, false, true, func(ctx context.Context, op *Operacao, avisar func(string)) error {
 		if papel == "baixar" {
+			if studio.Nativo(ctx) {
+				return studio.InstalarRuntime(ctx, serie, "", avisar)
+			}
 			avisar("Baixando docker.io/library/postgres:" + serie)
 			return studio.Baixar(ctx, serie)
 		}
@@ -61,8 +64,31 @@ func (s *Servidor) PrepararAmbiente(id, papel, serie, confirmacao string) Respos
 			estado = "Failed"
 		}
 		if !s.alterar(papel+": "+estado, op.ID, "UPDATE ambientes_studio SET estado=?,versao=?,verificado=CURRENT_TIMESTAMP WHERE id=?", estado, versao, op.ID) {
-			return errors.New("confira o ambiente no Docker. Falha ao salvar estado")
+			return errors.New("confira o ambiente local. Falha ao salvar estado")
 		}
 		return erro
 	})
+}
+
+func (s *Servidor) InstalarPostgres(serie, arquivo string) Resposta {
+	if s.PastaDesktop == "" || !studio.Nativo(s.ctx) || !studio.SerieDisponivel(serie) {
+		return recusar(400, "Escolha uma versão nativa")
+	}
+	if !s.reservar() {
+		return recusar(409, "Outra operação em andamento")
+	}
+	op := Operacao{ID: rand.Text(), Tipo: "ambiente-baixar", Destino: serie, Estado: "Pending", Inicio: time.Now().UTC(), Responsavel: "Administrador local"}
+	return s.agendar(op, false, true, func(ctx context.Context, op *Operacao, avisar func(string)) error {
+		return studio.InstalarRuntime(ctx, serie, arquivo, avisar)
+	})
+}
+func (s *Servidor) ModoPostgres(docker bool) Resposta {
+	if s.PastaDesktop == "" || !s.reservar() {
+		return recusar(409, "Aguarde a operação atual")
+	}
+	defer s.liberar()
+	if e := studio.SelecionarRuntime(s.ctx, docker); e != nil {
+		return recusar(400, e.Error())
+	}
+	return sucesso(true)
 }

@@ -5,6 +5,7 @@ import (
 	"github.com/pedroluc-cpu/migratex/internal/studio"
 	w "github.com/wailsapp/wails/v2/pkg/runtime"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -125,4 +126,28 @@ func (d *Servicos) ValidarBackup(id string, exportar bool) api.Resposta {
 		return api.Resposta{Codigo: 409, Erro: "Aplicativo em encerramento"}
 	}
 	return d.s.ValidarBackup(id, caminho)
+}
+
+func (d *Servicos) Runtimes() api.Resposta {
+	return api.Resposta{Codigo: 200, Valor: map[string]bool{"Disponivel": runtime.GOOS == "windows" && runtime.GOARCH == "amd64", "Nativo": studio.Nativo(d.ctx)}}
+}
+func (d *Servicos) ModoPostgres(docker bool) api.Resposta { return d.s.ModoPostgres(docker) }
+func (d *Servicos) InstalarPostgres(serie string, zip bool) api.Resposta {
+	var arq string
+	if zip {
+		var e error
+		arq, e = w.OpenFileDialog(d.ctx, w.OpenDialogOptions{Title: "Pacote oficial do PostgreSQL · Windows x64", Filters: []w.FileFilter{{DisplayName: "Binários EDB", Pattern: "*.zip"}}})
+		if e != nil {
+			return api.Resposta{Codigo: 400, Erro: "Arquivo indisponível"}
+		}
+		if arq == "" {
+			return api.Resposta{Codigo: 200}
+		}
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.ctx.Err() != nil {
+		return api.Resposta{Codigo: 409, Erro: "Aplicativo em encerramento"}
+	}
+	return d.s.InstalarPostgres(serie, arq)
 }

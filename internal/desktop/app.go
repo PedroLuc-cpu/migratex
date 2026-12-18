@@ -5,6 +5,7 @@ package desktop
 import (
 	"context"
 	"fmt"
+	"github.com/pedroluc-cpu/migratex/internal/studio"
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
@@ -32,7 +33,16 @@ func Executar(arquivos fs.FS) error {
 		}
 		if erro == nil {
 			d.log = slog.New(slog.NewJSONHandler(arquivo, nil))
-			d.s, erro = abrir(d.ctx, d.pasta)
+			var segredo string
+			segredo, erro = chave(d.pasta)
+			if erro == nil {
+				cifra, e := cofre(segredo)
+				erro = e
+				if erro == nil {
+					d.ctx = studio.ComRuntime(d.ctx, d.pasta, cifra)
+					d.s, erro = abrir(d.ctx, d.pasta)
+				}
+			}
 		}
 		if erro != nil {
 			w.MessageDialog(ctx, w.MessageDialogOptions{Type: w.ErrorDialog, Title: "MigrateX", Message: fmt.Sprintf("Falha ao abrir dados locais. Preserve a pasta %s. %v", d.pasta, erro)})
@@ -75,6 +85,7 @@ func Executar(arquivos fs.FS) error {
 				if d.s.Fechar() != nil {
 					d.log.Error("erro ao fechar base local")
 				}
+				studio.EncerrarRuntime(d.ctx)
 				w.CleanupNotifications(ctx)
 				d.log.Info("encerrado")
 			}

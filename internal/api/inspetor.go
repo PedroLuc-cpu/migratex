@@ -74,7 +74,7 @@ func (s *Servidor) Inspecionar(pai context.Context, id string, p studio.Pedido) 
 			return recusar(500, "Falha ao salvar estado")
 		}
 		if e != nil && p.Acao != "estado" {
-			return recusar(503, "Confira o Docker e a disponibilidade do ambiente")
+			return recusar(503, "Confira a disponibilidade do ambiente")
 		}
 		return sucesso(novo)
 	case "resumo", "objetos", "dados", "campo", "detalhes", "inventario":
@@ -104,7 +104,7 @@ func (s *Servidor) Inspecionar(pai context.Context, id string, p studio.Pedido) 
 		novo, _ := r.Controlar(ctx, "estado")
 		salvar(novo)
 		if novo != "Available" {
-			return recusar(503, "Ambiente indisponível. Verifique o Docker e reconecte.")
+			return recusar(503, "Ambiente indisponível. Verifique o runtime e reconecte.")
 		}
 		return recusar(422, "Falha na leitura. Confira objeto, tipo, filtros, limites e ordenação.")
 	}
