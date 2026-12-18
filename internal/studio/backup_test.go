@@ -18,7 +18,7 @@ func TestRejeitaDisfarce(t *testing.T) {
 	if e := os.WriteFile(p, []byte("SELECT 1;"), 0600); e != nil {
 		t.Fatal(e)
 	}
-	if _, e := identificar(p); e == nil {
+	if _, e := identificar(t.Context(), p); e == nil {
 		t.Fatal("SQL sem cabeçalho aceito")
 	}
 }
@@ -53,6 +53,22 @@ func TestFormatosPostgres(t *testing.T) {
 			b, e := Importar(ctx, p, avisar)
 			if e != nil || b.Versao == "" || len(b.SHA256) != 64 {
 				t.Fatalf("%+v %v", b, e)
+			}
+			r, e := Analisar(ctx, p, b, Limites{}, avisar)
+			if e != nil {
+				t.Fatal(e)
+			}
+			tabela, vinculo := false, false
+			for _, o := range r.Objetos {
+				if o.Tipo == "TABLE" && o.Nome == "legado" {
+					tabela = true
+				}
+				if o.Tipo == "VIEW" && len(o.Dependencias) > 0 {
+					vinculo = true
+				}
+			}
+			if !tabela || !vinculo {
+				t.Fatalf("análise %s: %+v", formato, r.Objetos)
 			}
 			inv, e := Restaurar(ctx, p, b, avisar)
 			if e != nil {
@@ -96,7 +112,7 @@ func TestCancelamentoEIntegridade(t *testing.T) {
 	if e := os.WriteFile(caminho, conteudo, 0600); e != nil {
 		t.Fatal(e)
 	}
-	f, e := identificar(caminho)
+	f, e := identificar(t.Context(), caminho)
 	if e != nil {
 		t.Fatal(e)
 	}
