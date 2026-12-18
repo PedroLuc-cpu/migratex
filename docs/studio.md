@@ -14,7 +14,7 @@ docker pull postgres:18-bookworm
 ## Importar e verificar
 
 1. Abra **Migration Studio** e selecione **Importar arquivo** ou **Selecionar diretório**. Também é possível soltar um único backup na área de importação. O seletor de diretórios espera a pasta que contém `toc.dat`.
-2. Consulte formato, tamanho, data, versão de origem quando disponível e SHA-256. Em **Histórico da operação**, acompanhe os bytes lidos, consulte falhas ou solicite cancelamento. Há duas leituras na importação, uma para obter a assinatura e outra para validar a cópia.
+2. Consulte formato, tamanho, data, versão de origem quando disponível e SHA-256. Em **Histórico da operação**, acompanhe os bytes lidos, consulte falhas ou solicite cancelamento. Para arquivos Custom, Tar lógico e Directory, o Studio lê os dados para assinar e depois para validar a cópia. Scripts SQL passam pela triagem local.
 3. Confira a origem antes de escolher **Restaurar em isolamento**. Digite o identificador do workspace solicitado. Um dump pode executar código. Use apenas backups confiáveis. O isolamento reduz o impacto e não substitui a revisão de segurança.
 4. O Studio relê o backup e rejeita mudanças de formato, tamanho ou assinatura antes de executar SQL. Para trabalhar com outra versão do arquivo, faça nova importação.
 5. Após a restauração, consulte a grade por schema, objeto e tipo. Use os controles da grade para filtrar, ordenar e paginar. A seleção de restauração permite recuperar inventários anteriores.
@@ -27,7 +27,7 @@ docker pull postgres:18-bookworm
 | Directory do pg_dump | Cabeçalho de toc.dat, arquivos regulares reconhecidos e leitura com pg_restore |
 | SQL textual do pg_dump | Marcadores de início e término. O estado permanece como aviso até testar a restauração |
 
-Para arquivos, o SHA-256 usa os bytes originais. Para diretórios, a assinatura percorre nomes em ordem lexical e adiciona, para cada parte, o nome, dois-pontos, tamanho decimal, dois-pontos e os bytes. O Studio não segue links nas entradas do diretório. A extensão do arquivo não define seu formato. Scripts avulsos, dumps globais, backups físicos, SQL com compressão externa e outros SGBDs não fazem parte desta etapa.
+Para arquivos, o SHA-256 usa os bytes originais. Para diretórios, a assinatura percorre nomes em ordem lexical e adiciona, para cada parte, o nome, dois-pontos, tamanho decimal, dois-pontos e os bytes. O Studio não segue links nas entradas do diretório. A extensão do arquivo não define seu formato. Scripts avulsos, SQL com compressão externa e outros SGBDs ficam fora do fluxo. A [triagem de backups](upgrade/backup-studio.md) reconhece scripts de cluster e cópias físicas, mas bloqueia a restauração individual desses formatos.
 
 ## Isolamento e recuperação
 
