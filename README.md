@@ -1,5 +1,7 @@
 # MigrateX
 
+No Desktop Windows x64, o [PostgreSQL nativo](docs/upgrade/backup-studio.md) permite usar backups lógicos confiáveis sem Docker. Instale a série 18 em Configurações. Os passos com Docker descrevem o modo alternativo.
+
 ## MigrateX Desktop
 
 No Windows x64, execute `bin/MigrateX-Setup-x64.exe` após gerar o pacote. O [guia do Desktop](docs/desktop.md) explica a instalação, a primeira conexão PostgreSQL e a recuperação do perfil local. O aplicativo abre em janela própria e dispensa o servidor Web.

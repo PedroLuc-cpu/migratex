@@ -1,5 +1,31 @@
 # PostgreSQL Backup Upgrade Studio
 
+## Windows x64 · PostgreSQL nativo
+
+Em Configurações ou no Studio, selecione o modo Windows e clique em **Instalar PostgreSQL 18**. O Desktop procura o ZIP ao lado do executável e, na ausência dele, baixa o pacote da EDB. Também aceita **Importar ZIP da EDB**. Instale a série da origem antes de criar o ambiente. Para SQL, mantenha a série 18 instalada mesmo ao usar outro servidor, pois o cliente psql 18 lê o script em modo restrito. Para reexportação lógica, o pg_dump é o da origem e o pg_restore é o do destino.
+
+O catálogo fixa os pacotes x64 9.3.25-1, 17.12-4, 18.7-4 e 19.0-4 e verifica o SHA-256 antes da extração. A série 9.3 é obsoleta e precisa das DLLs do Visual C++ 2010 SP1 x64. O aplicativo extrai as DLLs do pacote verificado da Microsoft. Para uso offline coloque vcredist_x64.exe ao lado do ZIP do 9.3. A inclusão do 18 no instalador NSIS é opcional com /DPG18=caminho-absoluto-do-zip. O executável portátil sozinho não inclui os binários.
+
+Use exclusivamente dumps lógicos confiáveis de um banco. O processo local tem limites de memória e processos, mas compartilha o perfil do Windows. O modo restrito do psql limita metacomandos e pode rejeitar scripts antigos. Revise papéis, extensões e permissões. A reexportação ignora proprietários e ACLs, preserva o schema public já existente e o comentário da extensão de sistema plpgsql. Não há conversão de clusters entre modos. Para PGDATA e upgrade físico selecione Docker e observe as restrições das etapas abaixo. As orientações sobre imagens, volumes e caminhos Linux aplicam-se ao modo Docker.
+
+Cada ambiente possui dados privados em %LOCALAPPDATA%\MigrateX\PostgreSQL\ambientes, porta local em 127.0.0.1 e credenciais cifradas pelo cofre do aplicativo. Dados e arquivos restaurados em disco precisam da proteção do perfil Windows. O aplicativo não registra um serviço. Ao sair, solicita parada dos servidores gerenciados. Para reutilizá-los, inicie os ambientes retidos. Remova-os pela interface após conferir o resultado exportado. O PostgreSQL de outras instalações não é gerenciado.
+
+Teste opcional em diretórios descartáveis com MIGRATEX_ZIPS apontando para a pasta com mxpg-9.3.25-1.zip, mxpg-17.12-4.zip, mxpg-18.7-4.zip e mxpg-19.0-4.zip e execute `go test -count=1 -run TestRuntimeWindows ./internal/studio`.
+
+## Preparação de tabelas WITH OIDS
+
+Refaça **Analisar compatibilidade** para gerar um relatório novo. Relatórios antigos não contêm o conjunto completo de tabelas. A primeira linha do diagnóstico mostra uma amostra. Abra **Revisar tabelas e SQL proposto** para filtrar a lista completa. O filtro é visual e não seleciona tabelas para a execução. Se o perfil exceder 4 MiB, a análise falha sem aprovar uma lista truncada.
+
+Para um dump lógico de um banco PostgreSQL 9.3 a 11, o Studio oferece **Preparação sem OIDs e reexportação lógica** quando o único impedimento é WITH OIDS e as ferramentas estão disponíveis. A restauração direta permanece bloqueada. Dependências formais da coluna de sistema, herança, objetos especiais e membros de extensões impedem a remoção. O painel separa referências textuais a oid de dependências confirmadas. Revise manualmente rotinas, SQL dinâmico, clientes e integrações. As informações sobre bibliotecas C vêm de pg_depend. As rotas informadas pelo catálogo do destino não garantem compatibilidade binária. Nenhuma extensão é atualizada automaticamente.
+
+1. Se algum cliente depende dos valores antigos, interrompa o fluxo. Confirme a presença dos OIDs no backup e planeje manualmente a preservação em uma coluna explícita e a adaptação das referências. O pg_dump antigo podia omitir os OIDs. Identificadores recriados na restauração podem ser diferentes.
+2. Se a remoção for aceitável, confira a origem, o destino e o SQL. Digite `PREPARAR <id do relatório>` e clique em **Ensaiar correção e gerar plano**. Use exclusivamente backups confiáveis. A preparação executa o dump em cópias temporárias e demanda espaço para dois bancos adicionais. O worker tem limite de duas horas. O reconhecimento de COPY WITH OIDS é um indício textual, limitado aos primeiros 8192 bytes por linha. Não comprova preservação dos valores.
+3. A cópia da origem é conferida por SHA-256 e restaurada com a mesma série. O Studio compara as tabelas com o relatório, aplica `ALTER TABLE ONLY … SET WITHOUT OIDS` em transação sem CASCADE e consulta novamente o catálogo. Reexporta em Custom, restaura em outro destino descartável e verifica os índices e restrições. Uma falha interrompe o processo. Consulte os eventos e o número da entrada TOC quando disponível. Não há tentativa de corrigir erros em cascata.
+4. Revise a simulação e as ressalvas antes de aprovar e executar. O plano cifrado registra as tabelas e o ensaio. A aprovação e a execução revalidam as evidências e reutilizam o resultado desse ensaio. A execução prepara uma nova cópia a partir do backup verificado. O destino reservado pode precisar de recriação após falha. O arquivo e a origem retida são preservados.
+5. Execute a validação de dados e objetos. A comparação dos registros não inclui o OID de sistema descartado. Revise extensões, permissões e comportamentos das aplicações antes de liberar o banco.
+
+Teste opcional no Windows com os pacotes em MIGRATEX_ZIPS e `go test -timeout 20m -count=1 ./internal/studio -run TestPreparacaoOidsWindows`. O teste gera um dump Custom real com 23 tabelas, restaura, simula, executa, compara e verifica se a origem continua com os OIDs.
+
 ## Etapa 1 · Importação e detecção
 
 No Desktop, abra **Backup Upgrade**. Selecione o arquivo ou diretório ou arraste uma única entrada para o painel. Para verificar Custom, Tar lógico e Directory, inicie o Docker local e disponibilize a imagem com `docker pull postgres:18-bookworm`. Use uma cópia offline, de procedência conhecida. A triagem de scripts SQL e cópias físicas é local e dispensa Docker. Nenhuma instrução SQL do backup é executada na importação.

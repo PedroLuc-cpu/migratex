@@ -1,5 +1,7 @@
 # Database Migration Studio · Etapa 2 · Database Inspector
 
+No Desktop Windows x64, o [PostgreSQL nativo](upgrade/backup-studio.md) permite usar backups lógicos confiáveis sem Docker. Instale a série 18 em Configurações. Os passos com Docker descrevem o modo alternativo.
+
 O Studio importa por referência. Cada importação cria um workspace no Desktop e associa o arquivo ou diretório a uma assinatura SHA-256. Preserve o original em local seguro. A cópia da base administrativa não inclui os arquivos de backup.
 
 ## Preparação
