@@ -11,6 +11,16 @@ interface Nativo {
   ImportarBackup: Metodo;
   RestaurarBackup: Metodo;
   ListaStudio: Metodo;
+  VersoesPostgres: Metodo;
+  CompararAmbientes: Metodo;
+  RiscosBackup: Metodo;
+  EscolherEstrategia: Metodo;
+  ExecutarBackup: Metodo;
+  PlanejarBackup: Metodo;
+  PlanoBackup: Metodo;
+  PrepararAmbiente: Metodo;
+  AnalisarBackup: Metodo;
+  InventarioBackup: Metodo;
   Inspecionar: Metodo;
   Pronto(): Promise<boolean>;
   Ambiente(): Promise<Ambiente>;

@@ -1,3 +1,6 @@
+import { Ambientes } from "./ambientes";
+import { Analisador } from "./analisador";
+import { useQueryClient } from "@tanstack/react-query";
 import { Inspetor } from "./inspetor";
 import { useEffect, useState } from "react";
 import {
@@ -22,6 +25,12 @@ import { Confirmar, Estado, Retorno, Titulo } from "./comum";
 
 type Backup = {
   Nome: string;
+  Categoria?: string;
+  Gerador?: string;
+  VersaoGerador?: string;
+  Evidencia?: string;
+  Diagnostico?: string;
+  Arquivos?: number;
   Formato: string;
   Bytes: number;
   Versao: string;
@@ -135,14 +144,58 @@ function Catalogo({ id, abrir }: { id: string; abrir?: (o: Objeto) => void }) {
     </>
   );
 }
-export default function Studio() {
+export default function Studio({
+  atualizacao = false,
+}: {
+  atualizacao?: boolean;
+}) {
   const [selecionado, selecionar] = useState(""),
     [tentativa, ver] = useState(""),
     [aviso, avisar] = useState("");
+  const cache = useQueryClient();
+  useEffect(() => {
+    const cancelar = [
+      "OperationStarted",
+      "OperationProgress",
+      "OperationCompleted",
+      "OperationFailed",
+      "OperationCancelled",
+    ].map((nome) =>
+      window.runtime.EventsOn(nome, (op) => {
+        if (
+          op.Tipo !== "executar-backup" &&
+          op.Tipo !== "plano-backup" &&
+          op.Tipo !== "aprovar-backup" &&
+          op.Tipo !== "compatibilidade-backup" &&
+          op.Tipo !== "analisar-backup" &&
+          !op.Tipo.startsWith("ambiente-")
+        )
+          return;
+        cache.setQueryData<Op[]>(["studio"], (atual) => [
+          op,
+          ...(atual || []).filter((x) => x.ID !== op.ID),
+        ]);
+        if (op.Fim) void cache.invalidateQueries({ queryKey: ["studio"] });
+      }),
+    );
+    return () => cancelar.forEach((fn) => fn());
+  }, [cache]);
   const lista = useQuery({
     queryKey: ["studio"],
     queryFn: () => resultado<Op[]>(local().ListaStudio()),
-    refetchInterval: (q) => (q.state.data?.some((x) => !x.Fim) ? 1500 : false),
+    refetchInterval: (q) =>
+      q.state.data?.some(
+        (x) =>
+          !x.Fim &&
+          x.Tipo !== "executar-backup" &&
+          x.Tipo !== "plano-backup" &&
+          x.Tipo !== "aprovar-backup" &&
+          x.Tipo !== "compatibilidade-backup" &&
+          x.Tipo !== "analisar-backup" &&
+          !x.Tipo.startsWith("ambiente-"),
+      )
+        ? 1500
+        : false,
   });
   const itens = lista.data || [],
     fontes = itens.filter((x) => x.Tipo === "importar-backup");
@@ -188,8 +241,16 @@ export default function Studio() {
   return (
     <>
       <Titulo
-        nome="Database Migration Studio"
-        descricao="Importe um backup PostgreSQL e explore a estrutura e os registros na restauração isolada."
+        nome={
+          atualizacao
+            ? "PostgreSQL Backup Upgrade Studio"
+            : "Database Migration Studio"
+        }
+        descricao={
+          atualizacao
+            ? "Analise o backup e prepare ambientes PostgreSQL isolados de origem e destino."
+            : "Importe um backup PostgreSQL e explore a estrutura e os registros na restauração isolada."
+        }
       />
       <Box
         component="section"
@@ -221,12 +282,14 @@ export default function Studio() {
             Selecionar diretório
           </Button>
           <Typography variant="body2">
-            ou solte aqui um dump SQL, custom, tar ou uma pasta do pg_dump
+            ou solte aqui um dump SQL, custom, tar, diretório do pg_dump ou
+            cópia física offline
           </Typography>
         </Stack>
         <p>
-          O arquivo permanece no local original. Mantenha-o disponível. Requer
-          Docker local com a imagem postgres:18-bookworm.
+          O arquivo permanece no local original. Mantenha-o disponível. A
+          verificação de Custom, Tar lógico e Directory requer Docker local com
+          a imagem postgres:18-bookworm.
         </p>
         {(error || aviso) && (
           <Alert severity="error">{error?.message || aviso}</Alert>
@@ -266,45 +329,90 @@ export default function Studio() {
                 color={b.Validacao === "Valid" ? "success" : "warning"}
               />
               {b.SHA256 && <code>SHA-256 · {b.SHA256}</code>}
-              {fonte.Estado === "Completed" && (
-                <>
-                  <p>
-                    Cada restauração mantém um PostgreSQL sem rede no Docker
-                    local até a remoção manual. O volume ocupa espaço mesmo
-                    quando parado.
-                  </p>
-                  <Confirmar
-                    key={fonte.ID}
-                    titulo="Restaurar em isolamento"
-                    frase={fonte.ID}
-                    desativado={ocupado}
-                    acao={async () => {
-                      const op = await resultado<Op>(
-                        local().RestaurarBackup(fonte.ID, fonte.ID),
-                      );
-                      ver(op.ID);
-                      await lista.refetch();
-                    }}
-                  >
-                    <Typography>
-                      Origem · {b.Nome} · {b.Formato}
-                    </Typography>
-                    <Typography>
-                      Ambiente · PostgreSQL 18 local com retenção manual
-                    </Typography>
-                    <Alert severity="warning">
-                      Um dump pode executar código. Prossiga apenas se conhecer
-                      e confiar na origem. A validação preliminar não garante a
-                      restauração.
-                    </Alert>
-                  </Confirmar>
-                </>
+              <Typography variant="body2" sx={{ overflowWrap: "anywhere" }}>
+                {b.Nome} · {b.Categoria || "Categoria não registrada"} ·{" "}
+                {b.Arquivos ?? "—"} arquivo(s){" "}
+                {b.Importado && " · " + data(b.Importado)}
+              </Typography>
+              <Typography variant="body2">
+                Versão de origem · {b.Versao || "Desconhecida"}{" "}
+                {b.Evidencia && " · " + b.Evidencia}
+              </Typography>
+              <Typography variant="body2">
+                Gerador indicado · {b.Gerador || "Não identificado"}{" "}
+                {b.VersaoGerador || ""}
+              </Typography>
+              {b.Diagnostico && (
+                <Alert severity={b.Validacao === "Valid" ? "info" : "warning"}>
+                  {b.Diagnostico}
+                </Alert>
               )}
+              {atualizacao && fonte.Estado === "Completed" && (
+                <Typography variant="caption">
+                  Workspace salvo · {fonte.ID} · Execução disponível após
+                  aprovação do plano.
+                </Typography>
+              )}
+              {!atualizacao &&
+                fonte.Estado === "Completed" &&
+                ["Valid", "Warning"].includes(b.Validacao) && (
+                  <>
+                    <p>
+                      Cada restauração mantém um PostgreSQL sem rede no Docker
+                      local até a remoção manual. O volume ocupa espaço mesmo
+                      quando parado.
+                    </p>
+                    <Confirmar
+                      key={fonte.ID}
+                      titulo="Restaurar em isolamento"
+                      frase={fonte.ID}
+                      desativado={ocupado}
+                      acao={async () => {
+                        const op = await resultado<Op>(
+                          local().RestaurarBackup(fonte.ID, fonte.ID),
+                        );
+                        ver(op.ID);
+                        await lista.refetch();
+                      }}
+                    >
+                      <Typography>
+                        Origem · {b.Nome} · {b.Formato}
+                      </Typography>
+                      <Typography>
+                        Ambiente · PostgreSQL 18 local com retenção manual
+                      </Typography>
+                      <Alert severity="warning">
+                        Um dump pode executar código. Prossiga apenas se
+                        conhecer e confiar na origem. A validação preliminar não
+                        garante a restauração.
+                      </Alert>
+                    </Confirmar>
+                  </>
+                )}
             </Stack>
           )}
         </section>
       )}
-      {atual && (
+      {atualizacao && fonte?.Estado === "Completed" && (
+        <Analisador
+          key={fonte.ID}
+          id={fonte.ID}
+          ocupado={ocupado}
+          analises={itens.filter(
+            (o) => o.Tipo === "analisar-backup" && o.Origem === fonte.ID,
+          )}
+        />
+      )}
+      {atualizacao && b && fonte?.Estado === "Completed" && (
+        <Ambientes
+          key={fonte.ID}
+          id={fonte.ID}
+          backup={b}
+          ocupado={ocupado}
+          itens={itens.filter((o) => o.Origem === fonte.ID)}
+        />
+      )}
+      {!atualizacao && atual && (
         <section>
           <Stack direction="row" spacing={1}>
             <ShieldCheck size={20} />

@@ -37,6 +37,7 @@ import {
   Database,
   Network,
   ArchiveRestore,
+  HardDriveDownload,
   Files,
   GitCompareArrows,
   ArrowRightLeft,
@@ -70,7 +71,10 @@ const itens = [
   ["/conexoes", "Conexões", Database],
   ["/explorar", "Explorador", Network],
   ...(desktop
-    ? [["/studio", "Migration Studio", ArchiveRestore] as const]
+    ? [
+        ["/studio", "Migration Studio", ArchiveRestore] as const,
+        ["/backup-upgrade", "Backup Upgrade", HardDriveDownload] as const,
+      ]
     : []),
   ["/migrations", "Migrations", Files],
   ["/comparar", "Comparar schemas", GitCompareArrows],
@@ -236,7 +240,7 @@ function Console({
         <nav>
           {itens.map(([c, n, I], i) => (
             <div key={c}>
-              {[0, 3, desktop ? 8 : 7].includes(i) && (
+              {[0, 3, desktop ? 9 : 7].includes(i) && (
                 <small>
                   {i === 0
                     ? "Ambiente"
@@ -358,6 +362,12 @@ function Console({
               <Limite>
                 <Suspense fallback={<LinearProgress />}>
                   <Routes location={aba}>
+                    {desktop && (
+                      <Route
+                        path="/backup-upgrade"
+                        element={<Studio atualizacao />}
+                      />
+                    )}
                     {desktop && <Route path="/studio" element={<Studio />} />}
                     <Route path="/" element={<Inicio admin={admin} />} />
                     <Route
