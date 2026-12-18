@@ -65,6 +65,9 @@ func (s *Servidor) PlanejarBackup(id, plano, confirmacao string) Resposta {
 	if !ok || json.Unmarshal(dados, &r) != nil || r.Estrategia == nil || r.Estrategia.Automatica == "" {
 		return recusar(409, "Resolva os impedimentos e refaça a análise de compatibilidade")
 	}
+	if plano == "" && r.Estrategia.Automatica == "preparar-oids" && confirmacao != "PREPARAR "+id {
+		return recusar(400, "Confirme o descarte dos OIDs na cópia temporária")
+	}
 	_, e := s.db.Exec("CREATE TABLE IF NOT EXISTS planos_studio(id TEXT PRIMARY KEY,relatorio TEXT NOT NULL,plano BLOB NOT NULL)")
 	if e != nil {
 		return recusar(500, "Falha ao preparar histórico de planos")
@@ -88,7 +91,13 @@ func (s *Servidor) PlanejarBackup(id, plano, confirmacao string) Resposta {
 		if msg != "" {
 			return errors.New(msg)
 		}
-		p, err := base.par.Simular(ctx, base.caminho, base.backup, r, avisar)
+		var p studio.PlanoBackup
+		var err error
+		if plano == "" {
+			p, err = base.par.Simular(ctx, base.caminho, base.backup, r, avisar)
+		} else {
+			p, err = base.par.RevalidarPlano(ctx, base.caminho, base.backup, r, avisar, anterior)
+		}
 		if err != nil {
 			return err
 		}

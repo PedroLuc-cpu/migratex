@@ -48,7 +48,7 @@ func (s *Servidor) ExecutarBackup(id, confirmacao string) Resposta {
 		if msg != "" {
 			return errors.New(msg)
 		}
-		novo, e := base.par.Simular(ctx, base.caminho, base.backup, r, avisar)
+		novo, e := base.par.RevalidarPlano(ctx, base.caminho, base.backup, r, avisar, p)
 		if e != nil {
 			return e
 		}
