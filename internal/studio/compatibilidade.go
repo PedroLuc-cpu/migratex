@@ -22,12 +22,13 @@ type RelatorioRiscos struct {
 type extensao struct {
 	Nome, Versao string
 	Requer       []string
+	Rota         string
 }
 type perfil struct {
 	Versao, Encoding, Collation, Ctype                                                                                             string
 	Numero, Bancos, Invalidos, NaoValidadas, Relacoes, Rotinas, Tipos, Triggers, Espacos, Operadores, Externas, Regras, Collations int
 	Replica, Preload                                                                                                               bool
-	Papeis, Oids, Exemplos                                                                                                         []string
+	Bibliotecas, Dependencias, Indicios, Papeis, Oids, Exemplos                                                                    []string
 	Instaladas, Disponiveis                                                                                                        []extensao
 }
 
@@ -40,10 +41,11 @@ rot AS (SELECT p.oid,p.proname,n.nspname,l.lanname FROM pg_proc p JOIN pg_namesp
 SELECT row_to_json(x) FROM (SELECT
 current_setting('server_version') AS versao,current_setting('server_version_num')::int AS numero,
 pg_encoding_to_char(encoding) AS encoding,datcollate AS collation,datctype AS ctype,
-pg_is_in_recovery() AS replica,current_setting('shared_preload_libraries')<>'' AS preload,
+pg_is_in_recovery() AS replica,COALESCE((SELECT setting<>'' FROM pg_settings WHERE name='shared_preload_libraries'),true) AS preload,
 (SELECT count(*) FROM pg_database WHERE NOT datistemplate) AS bancos,
 (SELECT count(*) FROM rel) AS relacoes,
 (SELECT count(*) FROM rot) AS rotinas,
+ARRAY(SELECT coalesce(e.extname::text,'sem extensao')||' - '||count(*) FROM rot p LEFT JOIN pg_depend dep ON dep.classid='pg_proc'::regclass AND dep.objid=p.oid AND dep.deptype='e' AND dep.refclassid='pg_extension'::regclass LEFT JOIN pg_extension e ON e.oid=dep.refobjid WHERE lanname='c' GROUP BY e.extname ORDER BY 1) AS bibliotecas,
 ARRAY(SELECT quote_ident(nspname)||'.'||quote_ident(proname) FROM rot ORDER BY 1 LIMIT 10) AS exemplos,
 (SELECT count(*) FROM rot WHERE lanname='c') AS externas,
 (SELECT count(*) FROM pg_type WHERE typnamespace IN (SELECT oid FROM esquemas) AND typrelid=0 AND typelem=0) AS tipos,
@@ -69,18 +71,22 @@ func (r Referencia) lerPerfil(ctx context.Context, banco, versao string, destino
 	var p perfil
 	a, ativo, e := r.localizar(ctx)
 	if e != nil || !ativo {
-		return p, errors.New("ambiente ausente ou parado. Verifique o Docker e inicie o ambiente")
+		return p, errors.New("ambiente ausente ou parado. Verifique o runtime e inicie o ambiente")
 	}
+	return a.consultarPerfil(ctx, banco, versao, destino)
+}
+func (a ambiente) consultarPerfil(ctx context.Context, banco, versao string, destino bool) (perfil, error) {
+	var p perfil
 	extra := ""
 	if destino {
-		extra = `, (SELECT json_agg(v) FROM (SELECT name AS nome,version AS versao,requires AS requer FROM pg_available_extension_versions ORDER BY 1,2 LIMIT 5001) v) AS disponiveis`
+		extra = `, (SELECT json_agg(v) FROM (SELECT name AS nome,v.version AS versao,requires AS requer,(SELECT path FROM pg_extension_update_paths(v.name) WHERE source=v.version AND target=e.default_version) AS rota FROM pg_available_extension_versions v JOIN pg_available_extensions e USING(name) ORDER BY 1,2 LIMIT 5001) v) AS disponiveis`
 	} else if strings.HasPrefix(versao, "9.") || Serie(versao) == "10" || Serie(versao) == "11" {
-		extra = `, ARRAY(SELECT quote_ident(nspname)||'.'||quote_ident(relname) FROM pg_class JOIN pg_namespace ON relnamespace=pg_namespace.oid WHERE relhasoids AND relnamespace IN (SELECT oid FROM esquemas) ORDER BY 1 LIMIT 20) AS oids`
+		extra = consultaOids
 	}
 	sql := strings.Replace(consultaPerfil, "%s", extra, 1)
 	dados, e := a.executar(ctx, "psql", "-XqAt", "-h", "/tmp", "-d", banco, "-v", "ON_ERROR_STOP=1", "-c", "BEGIN READ ONLY; SET LOCAL search_path=pg_catalog; SET LOCAL statement_timeout=20000; "+sql)
 	if e != nil {
-		return perfil{}, errors.New("falha ao consultar o catálogo com psql no Docker")
+		return perfil{}, errors.New("falha ao consultar o catálogo com psql")
 	}
 	if len(dados) >= 4<<20 || json.Unmarshal(dados, &p) != nil || p.Numero == 0 {
 		return perfil{}, errors.New("resposta do catálogo inválida ou superior ao limite de 4 MiB")
@@ -167,9 +173,9 @@ func avaliarRiscos(o, d perfil, b Backup, inv Analise) RelatorioRiscos {
 	adicionar("Ordenação", u.Aviso, fmt.Sprintf("%d collations de usuário. Verifique versões de libc/ICU e teste a ordenação mesmo com locales iguais", o.Collations))
 	verificar("Índices e constraints", o.Invalidos+o.NaoValidadas == 0, u.Manual, fmt.Sprintf("%d índices inválidos, %d restrições não validadas", o.Invalidos, o.NaoValidadas), "Investigue os objetos afetados")
 	verificar("Tablespaces", o.Espacos == 0, u.Manual, fmt.Sprintf("%d personalizados", o.Espacos), "Revise caminhos e mapeamentos")
-	verificar("Bibliotecas", o.Externas == 0 && !o.Preload, u.Manual, fmt.Sprintf("%d rotinas C, preload configurado %t", o.Externas, o.Preload), "Confirme a presença e a ABI das bibliotecas no destino")
+	verificar("Bibliotecas", o.Externas == 0 && !o.Preload, u.Manual, fmt.Sprintf("%d rotinas C, preload configurado %t", o.Externas, o.Preload)+" · "+strings.Join(o.Bibliotecas, ", "), "Confirme a presença e a ABI das bibliotecas no destino")
 	if len(o.Oids) > 0 && d.Numero >= 120000 {
-		adicionar("WITH OIDS", u.Incompativel, strings.Join(o.Oids, ", ")+" · recurso removido no PostgreSQL 12. Revise o uso dos identificadores antes de atualizar. https://www.postgresql.org/docs/12/release-12.html")
+		adicionar("WITH OIDS", u.Incompativel, fmt.Sprintf("%d tabelas · ", len(o.Oids))+strings.Join(o.Oids[:min(20, len(o.Oids))], ", ")+" · recurso removido no PostgreSQL 12. Revise o uso dos identificadores antes de atualizar. https://www.postgresql.org/docs/12/release-12.html")
 	}
 	if o.Rotinas+o.Triggers+o.Tipos+o.Operadores+o.Regras > 0 {
 		adicionar("Objetos SQL", u.Manual, fmt.Sprintf("%d rotinas, %d triggers, %d tipos, %d operadores, %d regras (incluindo views). Revise sintaxe e dependências nas notas das versões. Rotinas (até 10): %s", o.Rotinas, o.Triggers, o.Tipos, o.Operadores, o.Regras, strings.Join(o.Exemplos, ", ")))
@@ -199,11 +205,15 @@ func avaliarRiscos(o, d perfil, b Backup, inv Analise) RelatorioRiscos {
 	for _, ext := range o.Instaladas {
 		var versoes []string
 		var deps []string
+		rota := "Nenhuma rota de atualização interna confirmada. Avalie a reinstalação lógica e as funções dependentes."
 		for _, v := range d.Disponiveis {
 			if v.Nome == ext.Nome {
 				versoes = append(versoes, v.Versao)
 				if v.Versao == ext.Versao {
 					deps = v.Requer
+					if v.Rota != "" {
+						rota = "Rota do catálogo: " + v.Rota
+					}
 				}
 			}
 		}
@@ -212,9 +222,9 @@ func avaliarRiscos(o, d perfil, b Backup, inv Analise) RelatorioRiscos {
 		case len(versoes) == 0:
 			adicionar(item, u.Incompativel, ext.Versao+" · ausente no catálogo do destino. Providencie a extensão na imagem de destino")
 		case !slices.Contains(versoes, ext.Versao):
-			adicionar(item, u.Manual, "Origem "+ext.Versao+" · disponíveis: "+strings.Join(versoes, ", ")+". Verifique a rota de atualização do fornecedor")
+			adicionar(item, u.Manual, "Origem "+ext.Versao+" · disponíveis: "+strings.Join(versoes, ", ")+". "+rota)
 		default:
-			detalhe := ext.Versao + " disponível no destino. A presença no catálogo não comprova a carga da biblioteca"
+			detalhe := rota + " " + ext.Versao + " disponível no destino. A presença no catálogo não comprova a carga da biblioteca"
 			if len(deps) > 0 {
 				adicionar(item, u.Manual, detalhe+". Confira os pré-requisitos: "+strings.Join(deps, ", "))
 			} else {

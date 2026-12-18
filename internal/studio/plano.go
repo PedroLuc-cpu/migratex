@@ -12,6 +12,7 @@ import (
 )
 
 type PlanoBackup struct {
+	Oids                                                                                                                           []string
 	ID, Relatorio, Workspace, Nome, Formato, SHA256, Origem, Destino, VersaoOrigem, VersaoDestino, Estrategia, Titulo, Preferencia string
 	Criado                                                                                                                         time.Time
 	Aprovado                                                                                                                       *time.Time
@@ -23,7 +24,7 @@ type PlanoBackup struct {
 func montarPlano(b Backup, r RelatorioRiscos, banco, livre int64) (PlanoBackup, error) {
 	var p PlanoBackup
 	rec := r.Estrategia
-	if rec == nil || r.Estado == string(u.Incompativel) || len(r.Verificacoes) == 0 || b.SHA256 == "" || b.SHA256 != r.SHA256 || b.Formato != rec.Formato {
+	if rec == nil || (r.Estado == string(u.Incompativel) && rec.Automatica != "preparar-oids") || len(r.Verificacoes) == 0 || b.SHA256 == "" || b.SHA256 != r.SHA256 || b.Formato != rec.Formato {
 		return p, errors.New("refaça a análise de compatibilidade")
 	}
 	codigo := rec.Escolha
@@ -43,6 +44,11 @@ func montarPlano(b Backup, r RelatorioRiscos, banco, livre int64) (PlanoBackup, 
 		}
 	}
 	for _, v := range r.Verificacoes {
+		if codigo == "preparar-oids" && v.Item == "WITH OIDS" && v.Resultado == u.Incompativel && rec.Correcao != nil && len(rec.Correcao.Dependencias) == 0 {
+			p.Oids = rec.Correcao.Tabelas
+			p.Riscos = append(p.Riscos, "Os OIDs de sistema serão descartados. A preservação dos identificadores no backup não está comprovada. Não use se a aplicação depender deles.")
+			continue
+		}
 		switch v.Resultado {
 		case u.Compativel:
 		case u.Aviso, u.Manual:
@@ -57,6 +63,13 @@ func montarPlano(b Backup, r RelatorioRiscos, banco, livre int64) (PlanoBackup, 
 		p.Etapas = append(p.Etapas, "Revisar comandos do script e restaurar com psql sem configuração local, interrompendo no primeiro erro.")
 	case "archive":
 		p.Etapas = append(p.Etapas, "Manter o schema public inicial. Omitir proprietários e ACLs. Restaurar o arquivo com pg_restore e interromper no primeiro erro.")
+	case "preparar-oids":
+		if len(p.Oids) == 0 {
+			return PlanoBackup{}, errors.New("lista de tabelas ausente")
+		}
+		p.Necessario += 2 * banco
+		p.Etapas = append(p.Etapas, "Restaurar outra cópia, verificar dependências e aplicar SET WITHOUT OIDS em transação apenas nessa cópia.")
+		fallthrough
 	case "redump":
 		p.Necessario += banco
 		p.Etapas = append(p.Etapas, "Exportar a cópia isolada com pg_dump em formato Custom.", "Verificar o arquivo. Restaurar com pg_restore mantendo public, sem proprietários e ACLs.")
@@ -76,6 +89,15 @@ func montarPlano(b Backup, r RelatorioRiscos, banco, livre int64) (PlanoBackup, 
 }
 
 func (par ParAmbientes) Simular(ctx context.Context, caminho string, b Backup, r RelatorioRiscos, avisar func(string)) (PlanoBackup, error) {
+	return par.verificarPlano(ctx, caminho, b, r, avisar, nil)
+}
+
+// A aprovação e a execução revalidam arquivo, plano, recursos e ambientes.
+// Reutilizamos somente o resultado do ensaio já salvo no plano autenticado.
+func (par ParAmbientes) RevalidarPlano(ctx context.Context, caminho string, b Backup, r RelatorioRiscos, avisar func(string), anterior PlanoBackup) (PlanoBackup, error) {
+	return par.verificarPlano(ctx, caminho, b, r, avisar, &anterior)
+}
+func (par ParAmbientes) verificarPlano(ctx context.Context, caminho string, b Backup, r RelatorioRiscos, avisar func(string), anterior *PlanoBackup) (PlanoBackup, error) {
 	var vazio PlanoBackup
 	avisar("Conferindo assinatura do backup original")
 	f, e := identificar(ctx, caminho)
@@ -104,12 +126,7 @@ func (par ParAmbientes) Simular(ctx context.Context, caminho string, b Backup, r
 	if e != nil || err != nil {
 		return vazio, errors.New("não foi possível medir a origem")
 	}
-	saida, e = d.executar(ctx, "df", "-B1", "--output=avail", d.pasta())
-	campos := strings.Fields(string(saida))
-	if e != nil || len(campos) != 2 {
-		return vazio, errors.New("não foi possível medir o destino")
-	}
-	livre, e := strconv.ParseInt(campos[1], 10, 64)
+	livre, e := d.espaco(ctx)
 	if e != nil {
 		return vazio, errors.New("espaço livre desconhecido")
 	}
@@ -139,11 +156,7 @@ func (par ParAmbientes) Simular(ctx context.Context, caminho string, b Backup, r
 		p.Simulacao = append(p.Simulacao, "Triagem estrutural do script. psql não possui simulação integral segura. Sintaxe e efeitos no destino não testados.")
 	case "archive":
 		avisar("Testando leitura com pg_restore em cópia descartável")
-		img, err := d.rodar(ctx, nil, 128, "inspect", "--type", "container", "--format", "{{.Image}}", d.id)
-		if err != nil || !strings.HasPrefix(string(img), "sha256:") {
-			return vazio, errors.New("imagem do destino não identificada")
-		}
-		err = isolarImagem(ctx, b.Bytes, func(a ambiente) error {
+		err := d.temporario(ctx, b.Bytes, func(a ambiente) error {
 			soma, erro := a.enviar(ctx, f, avisar)
 			if erro != nil || soma != b.SHA256 {
 				return errors.New("falha ao verificar a cópia temporária")
@@ -154,11 +167,40 @@ func (par ParAmbientes) Simular(ctx context.Context, caminho string, b Backup, r
 				}
 			}
 			return nil
-		}, strings.TrimSpace(string(img)), Serie(par.VersaoDestino))
+		})
 		if err != nil {
 			return vazio, err
 		}
-		p.Simulacao = append(p.Simulacao, "Catálogo e conteúdo lidos pelo pg_restore da imagem de destino, sem conexão a um banco.")
+		p.Simulacao = append(p.Simulacao, "Catálogo e conteúdo lidos pelo pg_restore do destino, sem conexão a um banco.")
+	case "preparar-oids":
+		if len(p.Bloqueios) > 0 {
+			return p, nil
+		}
+		if anterior != nil && anterior.ID != "" && anterior.Estrategia == p.Estrategia && anterior.SHA256 == p.SHA256 && len(anterior.Bloqueios) == 0 && len(anterior.Simulacao) == len(p.Simulacao)+2 {
+			p.Simulacao = append(p.Simulacao, anterior.Simulacao[len(p.Simulacao):]...)
+			return p, ctx.Err()
+		}
+		e = d.temporario(ctx, tamanho, func(tmp ambiente) error {
+			avisar("Inicializando destino descartável para o ensaio")
+			if err := tmp.inicializar(ctx); err != nil {
+				return err
+			}
+			if err := prepararSemOids(ctx, o, tmp, f, p, avisar, &p); err != nil {
+				return err
+			}
+			if err := restaurarArquivo(ctx, tmp, "analise", tmp.pasta()+"/backup", avisar); err != nil {
+				return err
+			}
+			estado, err := tmp.consultarPerfil(ctx, "analise", par.VersaoDestino, true)
+			if err != nil || estado.Invalidos+estado.NaoValidadas != 0 {
+				return errors.New("catálogo do ensaio inválido ou com restrições não validadas")
+			}
+			return nil
+		})
+		if e != nil {
+			return vazio, e
+		}
+		p.Simulacao = append(p.Simulacao, "Ensaio concluído em cópias descartáveis. Remoção transacional, reexportação, restauração e catálogo conferidos. Valide os dados após a execução.")
 	case "redump":
 		avisar("Verificando exportação do schema sem gravar arquivo")
 		if _, e = o.executar(ctx, "pg_dump", "-h", "/tmp", "--schema-only", "--lock-wait-timeout=10s", "--file=/dev/null", banco); e != nil {

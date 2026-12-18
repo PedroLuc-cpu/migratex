@@ -14,6 +14,7 @@ type Alternativa struct {
 	Elegivel               bool
 }
 type Recomendacao struct {
+	Correcao                                      *CorrecaoOids
 	Formato, Origem, Destino, Automatica, Escolha string
 	Alternativas                                  []Alternativa
 	Pendencias                                    []string
@@ -42,6 +43,9 @@ func (par ParAmbientes) ferramentas(ctx context.Context, fisico bool) (ferrament
 	d, ativo, e := par.Destino.localizar(ctx)
 	if e != nil || !ativo {
 		return f, errors.New("destino indisponível")
+	}
+	if (o.local == nil) != (d.local == nil) {
+		return f, errors.New("prepare origem e destino no mesmo modo")
 	}
 	conferir := func(a ambiente, versao string, nomes ...string) bool {
 		for _, nome := range nomes {
@@ -115,5 +119,18 @@ func resolver(b Backup, o, d perfil, r RelatorioRiscos, f ferramentas) Recomenda
 	}
 	adicionar("redump", "Reexportação lógica · pg_dump e pg_restore", f.exportar && f.restaurar,
 		"Usa o banco restaurado. Confira objetos globais, permissões e diferenças introduzidas ao restaurar a cópia.", "pg_dump da origem ou pg_restore do destino ausente ou divergente.")
+	if len(o.Oids) > 0 && d.Numero >= 120000 && b.Formato != "PGDATA" {
+		rec.Correcao = &CorrecaoOids{Tabelas: o.Oids, Dependencias: o.Dependencias, Indicios: o.Indicios}
+		if podePreparar(b, o, d, r, f) {
+			rec.Automatica = "preparar-oids"
+			rec.Pendencias = []string{"Somente por cópia descartável e após confirmação de que os OIDs não são usados."}
+			for _, v := range r.Verificacoes {
+				if v.Resultado == u.Manual {
+					rec.Pendencias = append(rec.Pendencias, "Revisar "+v.Item)
+				}
+			}
+			rec.Alternativas = append(rec.Alternativas, Alternativa{"preparar-oids", "Preparação sem OIDs e reexportação lógica", "Exige ensaio em dois ambientes temporários. A origem permanece intacta.", true})
+		}
+	}
 	return rec
 }

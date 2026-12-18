@@ -133,6 +133,10 @@ func (par ParAmbientes) ExecutarPlano(ctx context.Context, p PlanoBackup, caminh
 		if e = reexportar(ctx, o, d, origem, arquivo, avisar); e != nil {
 			return e
 		}
+	case "preparar-oids":
+		if e = prepararSemOids(ctx, o, d, f, p, avisar, nil); e != nil {
+			return e
+		}
 	case "physical":
 		banco = "postgres"
 		if e = atualizarFisico(ctx, o, d, f, b, false, avisar); e != nil {
