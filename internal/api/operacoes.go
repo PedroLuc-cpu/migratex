@@ -169,6 +169,7 @@ func (s *Servidor) agendar(op Operacao, escrita, cancelavel bool, executar func(
 			op.Erro = erro.Error()
 			if ctx.Err() != nil {
 				op.Eventos = append(op.Eventos, "CancelRequested")
+				escrita = escrita || op.Estado == "RecoveryRequired"
 				op.Estado = "Cancelled"
 				op.Erro = "Operação interrompida"
 				if escrita {

@@ -13,11 +13,11 @@ func (d *Servicos) ImportarBackup(diretorio bool, solto string) api.Resposta {
 	caminho := solto
 	var erro error
 	if solto != "" {
-		if !filepath.IsAbs(solto) || strings.ContainsAny(solto, "\r\n\x00") || strings.HasPrefix(solto, `\\`) || !d.confirmar("Importar backup local", "Ler e validar este backup no Docker local?\n"+solto) {
+		if !filepath.IsAbs(solto) || strings.ContainsAny(solto, "\r\n\x00") || strings.HasPrefix(solto, `\\`) || !d.confirmar("Importar backup local", "Importar este backup para verificação local?\n"+solto) {
 			return api.Resposta{Codigo: 204}
 		}
 	} else if diretorio {
-		caminho, erro = w.OpenDirectoryDialog(d.ctx, w.OpenDialogOptions{Title: "Selecionar pasta do pg_dump com toc.dat"})
+		caminho, erro = w.OpenDirectoryDialog(d.ctx, w.OpenDialogOptions{Title: "Selecionar diretório do pg_dump ou cópia física offline (PGDATA)"})
 	} else {
 		caminho, erro = w.OpenFileDialog(d.ctx, w.OpenDialogOptions{Title: "Importar backup PostgreSQL", Filters: []w.FileFilter{{DisplayName: "PostgreSQL", Pattern: "*.sql;*.backup;*.dump;*.tar"}, {DisplayName: "Todos os arquivos", Pattern: "*"}}})
 	}
@@ -45,4 +45,63 @@ func (d *Servicos) RestaurarBackup(id, confirmacao string) api.Resposta {
 
 func (d *Servicos) Inspecionar(id string, p studio.Pedido) api.Resposta {
 	return d.s.Inspecionar(d.ctx, id, p)
+}
+
+func (d *Servicos) AnalisarBackup(id string, limites studio.Limites) api.Resposta {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.ctx.Err() != nil {
+		return api.Resposta{Codigo: 409, Erro: "Aplicativo em encerramento"}
+	}
+	return d.s.AnalisarBackup(id, limites)
+}
+func (d *Servicos) InventarioBackup(id string) api.Resposta { return d.s.InventarioBackup(id) }
+
+func (d *Servicos) VersoesPostgres() api.Resposta {
+	lista, e := studio.Versoes(d.ctx)
+	if e != nil {
+		return api.Resposta{Codigo: 503, Erro: e.Error()}
+	}
+	return api.Resposta{Codigo: 200, Valor: lista}
+}
+func (d *Servicos) PrepararAmbiente(id, papel, serie, confirmacao string) api.Resposta {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.ctx.Err() != nil {
+		return api.Resposta{Codigo: 409, Erro: "Aplicativo em encerramento"}
+	}
+	return d.s.PrepararAmbiente(id, papel, serie, confirmacao)
+}
+
+func (d *Servicos) CompararAmbientes(id string) api.Resposta {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.ctx.Err() != nil {
+		return api.Resposta{Codigo: 409, Erro: "Aplicativo em encerramento"}
+	}
+	return d.s.CompararAmbientes(id)
+}
+func (d *Servicos) RiscosBackup(id string) api.Resposta { return d.s.RiscosBackup(id) }
+
+func (d *Servicos) EscolherEstrategia(id, codigo string) api.Resposta {
+	return d.s.EscolherEstrategia(d.ctx, id, codigo)
+}
+
+func (d *Servicos) PlanejarBackup(relatorio, plano, confirmacao string) api.Resposta {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.ctx.Err() != nil {
+		return api.Resposta{Codigo: 409, Erro: "Aplicativo em encerramento"}
+	}
+	return d.s.PlanejarBackup(relatorio, plano, confirmacao)
+}
+func (d *Servicos) PlanoBackup(id string) api.Resposta { return d.s.PlanoBackup(id) }
+
+func (d *Servicos) ExecutarBackup(id, confirmacao string) api.Resposta {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.ctx.Err() != nil {
+		return api.Resposta{Codigo: 409, Erro: "Aplicativo em encerramento"}
+	}
+	return d.s.ExecutarBackup(id, confirmacao)
 }

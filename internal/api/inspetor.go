@@ -21,11 +21,16 @@ func (s *Servidor) Inspecionar(pai context.Context, id string, p studio.Pedido) 
 	}
 	// O evento de conclusão pode chegar à janela antes do defer do worker.
 	if p.Acao == "estado" {
+		// Ao reabrir o Studio, as sondagens de origem e destino dividem o mesmo worker.
+		espera := 2 * time.Second
+		if p.Tempo == 60 {
+			espera = 20 * time.Second
+		}
 		select {
 		case s.ocupado <- struct{}{}:
 		case <-pai.Done():
 			return recusar(499, "Verificação cancelada")
-		case <-time.After(2 * time.Second):
+		case <-time.After(espera):
 			return recusar(409, "Aguarde a operação em andamento")
 		}
 	} else if !s.reservar() {

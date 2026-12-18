@@ -39,25 +39,21 @@ func (s *Servidor) RestaurarBackup(id, confirmacao string) Resposta {
 	if !s.reservar() {
 		return recusar(409, "Aguarde a operação atual")
 	}
-	origem, e := s.registro(id)
-	var caminho []byte
-	if e != nil || origem.Tipo != "importar-backup" || origem.Estado != "Completed" || s.db.QueryRow("SELECT caminho FROM fontes_studio WHERE id=?", id).Scan(&caminho) != nil {
+	claro, b, erro := s.fonteStudio(id)
+	if erro != nil {
 		s.liberar()
-		return recusar(400, "Importação indisponível. Confira o histórico.")
+		return recusar(400, erro.Error())
 	}
-	claro, e := s.cofre.Open(nil, nil, caminho, []byte("studio:"+id))
-	dados, err := json.Marshal(origem.Resultado)
-	var b studio.Backup
-	if errors.Join(e, err) != nil || json.Unmarshal(dados, &b) != nil || b.SHA256 == "" {
+	if b.Formato != "SQL" && b.Formato != "custom" && b.Formato != "directory" && b.Formato != "tar" || b.Validacao != "Valid" && b.Validacao != "Warning" {
 		s.liberar()
-		return recusar(400, "Metadados inválidos. Reimporte o arquivo.")
+		return recusar(400, "Este backup exige revisão e não admite restauração lógica individual")
 	}
 	op := Operacao{ID: rand.Text(), Tipo: "restaurar-backup", Origem: id, Destino: "Análise isolada", Estado: "Pending", Inicio: time.Now().UTC(), Responsavel: "Administrador local", Eventos: []string{"Pending", "Restauração confirmada para o workspace " + id}}
 	return s.agendar(op, false, true, func(ctx context.Context, op *Operacao, avisar func(string)) error {
 		if !s.prepararAmbientes() || !s.alterar("Criar ambiente", op.ID, "INSERT INTO ambientes_studio(id,workspace,estado) VALUES(?,?,'Creating')", op.ID, id) {
 			return errors.New("falha ao registrar ambiente")
 		}
-		inv, e := studio.Restaurar(ctx, string(claro), b, avisar, studio.Retencao{ID: op.ID, Registrar: func(container string) error {
+		inv, e := studio.Restaurar(ctx, claro, b, avisar, studio.Retencao{ID: op.ID, Registrar: func(container string) error {
 			if !s.alterar("Reter ambiente", op.ID, "UPDATE ambientes_studio SET container=?,estado='Restoring' WHERE id=?", container, op.ID) {
 				return errors.New("falha ao registrar ambiente isolado")
 			}
@@ -80,7 +76,7 @@ func (s *Servidor) RestaurarBackup(id, confirmacao string) Resposta {
 
 // ListaStudio mantém os inventários fora da listagem e dos eventos de progresso.
 func (s *Servidor) ListaStudio() Resposta {
-	linhas, e := s.db.Query(`SELECT json_remove(registro,'$.Resultado') FROM operacoes WHERE json_extract(registro,'$.Tipo') IN ('importar-backup','restaurar-backup') ORDER BY rowid DESC`)
+	linhas, e := s.db.Query(`SELECT json_remove(registro,'$.Resultado') FROM operacoes WHERE json_extract(registro,'$.Tipo') IN ('importar-backup','restaurar-backup','analisar-backup','ambiente-origem','ambiente-destino','ambiente-baixar','compatibilidade-backup','plano-backup','aprovar-backup','executar-backup') ORDER BY rowid DESC`)
 	if e != nil {
 		return recusar(500, "Falha ao consultar o Studio")
 	}
@@ -97,4 +93,20 @@ func (s *Servidor) ListaStudio() Resposta {
 		return recusar(500, "Histórico indisponível")
 	}
 	return sucesso(lista)
+}
+
+func (s *Servidor) fonteStudio(id string) (string, studio.Backup, error) {
+	origem, e := s.registro(id)
+	var caminho []byte
+	if e != nil || origem.Tipo != "importar-backup" || origem.Estado != "Completed" || s.db.QueryRow("SELECT caminho FROM fontes_studio WHERE id=?", id).Scan(&caminho) != nil {
+		return "", studio.Backup{}, errors.New("Importação indisponível. Confira o histórico.")
+	}
+	claro, e := s.cofre.Open(nil, nil, caminho, []byte("studio:"+id))
+	dados, err := json.Marshal(origem.Resultado)
+	var b studio.Backup
+	if errors.Join(e, err) != nil || json.Unmarshal(dados, &b) != nil || b.SHA256 == "" {
+		return "", studio.Backup{}, errors.New("Metadados inválidos. Reimporte o arquivo.")
+	}
+
+	return string(claro), b, nil
 }
