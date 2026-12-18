@@ -79,7 +79,7 @@ function Controle({ op, ocupado }: { op: Op; ocupado: boolean }) {
               desativado={bloqueado}
               acao={() => m.mutateAsync("remover")}
             >
-              Apaga o contêiner de {op.Tipo.slice(9)} PostgreSQL {op.Destino} e
+              Apaga o ambiente de {op.Tipo.slice(9)} PostgreSQL {op.Destino} e
               seu volume local. O arquivo original será preservado.
             </Confirmar>
           </>
@@ -185,9 +185,9 @@ function Painel({
                   }}
                 >
                   {acao === "baixar"
-                    ? "Baixar docker.io/library/postgres:" +
+                    ? "Obter PostgreSQL " +
                       serie +
-                      " para o Docker local. A criação exige outra confirmação."
+                      " no modo selecionado. A criação exige outra confirmação."
                     : origem
                       ? fisico
                         ? "Recuperar cópia privada de " +
@@ -222,7 +222,7 @@ export function Ambientes(props: Props) {
       op?.Tipo === "ambiente-baixar" ? op.Fim : null,
     ],
     queryFn: () => resultado<Versao[]>(local().VersoesPostgres()),
-    enabled: pronto,
+    enabled: pronto,refetchOnMount:"always",
     retry: false,
   });
   const cancelar = useMutation({
@@ -238,7 +238,7 @@ export function Ambientes(props: Props) {
       ) : (
         <>
           <Typography>
-            Docker local sem rede ou portas públicas. Cada volume permanece até
+            Cada ambiente mantém os dados até
             a remoção manual. Remova o ambiente anterior antes de criar outro do
             mesmo papel.
           </Typography>
@@ -247,7 +247,7 @@ export function Ambientes(props: Props) {
             onClick={() => void q.refetch()}
             disabled={q.isFetching || props.ocupado}
           >
-            Atualizar imagens locais
+            Atualizar versões locais
           </Button>
           {q.isFetching && <LinearProgress />}
           {q.error && <Alert severity="error">{String(q.error)}</Alert>}

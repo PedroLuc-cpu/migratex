@@ -1,3 +1,4 @@
+import { AjustesPostgres } from "./runtimes";
 import {
   CssBaseline,
   AppBar,
@@ -153,6 +154,7 @@ function Ajustes({
         </TextField>
       </section>
       {desktop && <Preferencias />}
+      {desktop && <AjustesPostgres />}
       <section>
         <h2>Instalação local</h2>
         <p>

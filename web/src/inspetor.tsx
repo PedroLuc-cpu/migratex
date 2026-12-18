@@ -374,7 +374,7 @@ export function Inspetor({
                     acao={() => controlar("remover")}
                   >
                     <Alert severity="warning">
-                      O contêiner e seu volume de análise serão excluídos. O
+                      O ambiente e seus dados de análise serão excluídos. O
                       backup original e o inventário salvo permanecem.
                     </Alert>
                   </Confirmar>
@@ -403,7 +403,7 @@ export function Inspetor({
               Sem leitura ao vivo.{" "}
               {atual === "Stopped"
                 ? "Inicie o ambiente para consultar os registros."
-                : "Confira o Docker ou crie outra restauração pelo backup original."}
+                : "Confira o runtime ou crie outra restauração pelo backup original."}
             </Alert>
           )}
           {atual === "Available" && info && (

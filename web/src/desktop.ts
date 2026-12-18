@@ -12,6 +12,9 @@ interface Nativo {
   RestaurarBackup: Metodo;
   ListaStudio: Metodo;
   VersoesPostgres: Metodo;
+  Runtimes: Metodo;
+  ModoPostgres: Metodo;
+  InstalarPostgres: Metodo;
   CompararAmbientes: Metodo;
   RiscosBackup: Metodo;
   EscolherEstrategia: Metodo;

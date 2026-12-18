@@ -1,3 +1,4 @@
+import { Runtimes } from "./runtimes";
 import { Ambientes } from "./ambientes";
 import { Analisador } from "./analisador";
 import { useQueryClient } from "@tanstack/react-query";
@@ -257,6 +258,7 @@ export default function Studio({
             : "Importe um backup PostgreSQL e explore a estrutura e os registros na restauração isolada."
         }
       />
+      <Runtimes itens={itens} ocupado={ocupado} />
       <Box
         component="section"
         sx={{
@@ -293,8 +295,8 @@ export default function Studio({
         </Stack>
         <p>
           O arquivo permanece no local original. Mantenha-o disponível. A
-          verificação de Custom, Tar lógico e Directory requer Docker local com
-          a imagem postgres:18-bookworm.
+          verificação de Custom, Tar lógico e Directory requer PostgreSQL 18 no
+          modo escolhido.
         </p>
         {(error || aviso) && (
           <Alert severity="error">{error?.message || aviso}</Alert>
@@ -363,9 +365,8 @@ export default function Studio({
                 ["Valid", "Warning"].includes(b.Validacao) && (
                   <>
                     <p>
-                      Cada restauração mantém um PostgreSQL sem rede no Docker
-                      local até a remoção manual. O volume ocupa espaço mesmo
-                      quando parado.
+                      Use somente backups confiáveis. O ambiente local ocupa
+                      espaço mesmo quando parado.
                     </p>
                     <Confirmar
                       key={fonte.ID}
