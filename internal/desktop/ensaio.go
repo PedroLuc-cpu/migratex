@@ -35,13 +35,13 @@ func aoCarregar(ctx context.Context) {
 		select {
 		case <-fim:
 			return
-		case <-time.After(80 * time.Second):
+		case <-time.After(300 * time.Second):
 			w.Quit(ctx)
 		}
 	}()
 	w.WindowExecJS(ctx, `(async()=>{
 const pausa=()=>new Promise(r=>setTimeout(r,120))
-async function esperar(fn){for(let i=0;i<220;i++){const el=fn();if(el)return el;await pausa()}throw Error("Não encontrado: "+fn.toString()+" "+document.body.innerText.slice(-1150))}
+async function esperar(fn){for(let i=0,inicio=Date.now();Date.now()-inicio<90000;i++){const el=fn();if(el)return el;await pausa()}throw Error("Não encontrado: "+fn.toString()+" "+document.body.innerText.slice(-1150))}
 const texto=t=>esperar(()=>Array.from(document.querySelectorAll('button,span,a,h1,h2')).find(e=>e.offsetWidth&&e.textContent.trim()===t))
 try{
 await texto("Visão geral")
@@ -100,6 +100,73 @@ if(negado.Codigo!==400)throw Error("Confirmação ignorada")
 const removido=await servico.Inspecionar(op.ID,{Acao:'remover',Confirmacao:op.ID})
 if(removido.Valor!=='Removed')throw Error('Falha na remoção de teste')
 }
+}
+}
+if(antes.Valor.length||importado?.Codigo===202){
+ document.querySelector('nav a[href="#/backup-upgrade"]').click()
+ await texto('PostgreSQL Backup Upgrade Studio')
+ await esperar(()=>document.body.innerText.includes('Workspace salvo')&&document.body.innerText.includes('exemplo.sql'))
+ if(!antes.Valor.length)(await texto('Analisar Backup')).click()
+ await esperar(()=>document.body.innerText.includes("Inventário do backup")&&document.body.innerText.includes("clientes_ensaio"))
+}
+if(antes.Valor.length||importado?.Codigo===202){
+await texto("Ambientes PostgreSQL")
+const clicarPlano=async nome=>(await esperar(()=>Array.from(document.querySelectorAll("button")).find(b=>b.textContent===nome&&!b.disabled))).click()
+const controlesLivres=()=>esperar(()=>Array.from(document.querySelectorAll("button")).filter(b=>b.textContent==="Parar"&&!b.disabled).length===2)
+if(!antes.Valor.length){
+const id=importado.Valor.ID
+const criar=async frase=>servico.PrepararAmbiente(id,"destino","18",frase)
+if((await criar(id)).Codigo!==400)throw Error("Confirmação não validada")
+const r=await criar("destino 18 "+id)
+if(r.Codigo!==202)throw Error(JSON.stringify(r))
+await esperar(()=>document.body.innerText.includes(r.Valor.ID)&&document.body.innerText.includes("Parar"))
+if((await criar("destino 18 "+id)).Codigo!==409)throw Error("Duplicidade não bloqueada")
+const origem=await servico.PrepararAmbiente(id,"origem","9.3","origem 9.3 "+id)
+if(origem.Codigo!==202)throw Error(JSON.stringify(origem))
+await esperar(()=>document.body.innerText.includes(origem.Valor.ID)&&document.querySelectorAll('button:not(:disabled)').length&&Array.from(document.querySelectorAll('button')).filter(b=>b.textContent==="Parar").length===2)
+;(await esperar(()=>Array.from(document.querySelectorAll("button")).find(b=>b.textContent==="Analisar compatibilidade"&&!b.disabled))).click()
+await esperar(()=>document.body.textContent.includes("Versões dos ambientes")&&document.body.textContent.includes("Extensão · plpgsql"))
+await controlesLivres()
+await esperar(()=>document.body.textContent.includes("Recomendação · Restauração lógica · psql"))
+const relatorio=(await servico.ListaStudio()).Valor.find(o=>o.Tipo==="compatibilidade-backup")
+if((await servico.EscolherEstrategia(relatorio.ID,"physical")).Codigo!==400)throw Error("Estratégia física aceita para SQL")
+;(await esperar(()=>document.querySelector('input[value="redump"]:not(:disabled)'))).click()
+;(await esperar(()=>Array.from(document.querySelectorAll('button')).find(b=>b.textContent==="Salvar estratégia"&&!b.disabled))).click()
+await esperar(()=>document.body.textContent.includes("Preferência salva · Reexportação lógica"))
+await clicarPlano("Gerar plano e simular")
+await esperar(()=>document.body.textContent.includes("Resultado da simulação"))
+await controlesLivres()
+const plano=(await servico.ListaStudio()).Valor.find(o=>o.Tipo==="plano-backup")
+if((await servico.PlanejarBackup(relatorio.ID,plano.ID,"errada")).Codigo!==400)throw Error("Sem confirmação")
+await clicarPlano("Aprovar plano")
+const frase=await esperar(()=>document.querySelector('[role="dialog"] input'))
+Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(frase,"APROVAR "+plano.ID)
+frase.dispatchEvent(new Event("input",{bubbles:true}))
+;(await esperar(()=>Array.from(document.querySelectorAll('[role="dialog"] button')).find(el=>el.textContent.includes("Aprovar plano")&&!el.disabled))).click()
+await esperar(()=>document.body.textContent.includes("Plano aprovado em"))
+await controlesLivres()
+if((await servico.ExecutarBackup(plano.ID,"APROVAR "+plano.ID)).Codigo!==400)throw Error("Confirmação de execução inválida aceita")
+await clicarPlano("Executar atualização")
+const execucao=await esperar(()=>document.querySelector('[role="dialog"] input'))
+Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(execucao,"EXECUTAR "+plano.ID)
+execucao.dispatchEvent(new Event("input",{bubbles:true}))
+;(await esperar(()=>Array.from(document.querySelectorAll('[role="dialog"] button')).find(el=>el.textContent.includes("Executar atualização")&&!el.disabled))).click()
+await esperar(()=>document.body.textContent.includes("Atualização executada."))
+await controlesLivres()
+if((await servico.ExecutarBackup(plano.ID,"EXECUTAR "+plano.ID)).Codigo!==409)throw Error("Execução duplicada")
+}else{
+const origem=antes.Valor.find(o=>o.Tipo==="ambiente-origem"&&o.Estado==="Completed")
+await esperar(()=>document.body.textContent.includes("Versões dos ambientes"))
+await esperar(()=>document.body.textContent.includes("Preferência salva · Reexportação lógica"))
+await esperar(()=>document.body.textContent.includes("Plano aprovado em"))
+await esperar(()=>document.body.textContent.includes("Atualização executada."))
+await controlesLivres()
+if((await servico.Inspecionar(origem.ID,{Acao:"remover",Confirmacao:origem.ID})).Valor!=="Removed")throw Error("Origem não removida")
+const destino=antes.Valor.find(o=>o.Tipo==="ambiente-destino"&&o.Estado==="Completed")
+if(!destino)throw Error("Destino não persistido")
+await esperar(()=>document.body.innerText.includes(destino.ID)&&document.body.innerText.includes("Parar"))
+const r=await servico.Inspecionar(destino.ID,{Acao:"remover",Confirmacao:destino.ID})
+if(r.Valor!=="Removed")throw Error("Destino não removido")
 }
 }
 if(performance.getEntriesByType('resource').some(e=>e.name.includes('/api/')))throw Error('HTTP inesperado')

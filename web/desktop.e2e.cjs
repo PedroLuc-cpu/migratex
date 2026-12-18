@@ -23,9 +23,15 @@ async function sessao(esperado) {
   const processo = spawn(exe, [], {
     windowsHide: true,
     cwd: pasta,
-    env: { ...process.env, LOCALAPPDATA: pasta, APPDATA: pasta },
+    env: {
+      ...process.env,
+      LOCALAPPDATA: pasta,
+      APPDATA: pasta,
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:
+        "--disable-background-timer-throttling --disable-renderer-backgrounding",
+    },
   });
-  const prazo = setTimeout(() => processo.kill(), 95000);
+  const prazo = setTimeout(() => processo.kill(), 320000);
   const [codigo] = await once(processo, "exit");
   clearTimeout(prazo);
   assert.equal(codigo, 0);

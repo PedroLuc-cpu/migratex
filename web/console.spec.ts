@@ -338,9 +338,9 @@ test("acesso, conexão, persistência e navegação", async ({ page }) => {
     await foto("mxconsole");
     await page.setViewportSize({ width: 375, height: 800 });
     await foto("mxmobile");
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth),
-    ).toBe(375);
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+      .toBe(375);
     expect(erros).toEqual([]);
   } finally {
     servidor.kill();
