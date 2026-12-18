@@ -11,7 +11,7 @@ OutFile "..\..\bin\MigrateX-Setup-x64.exe"
 InstallDir "$LOCALAPPDATA\Programs\MigrateX"
 Icon "${RECURSOS}\windows\icon.ico"
 UninstallIcon "${RECURSOS}\windows\icon.ico"
-SetCompressor /SOLID lzma
+SetCompressor lzma
 VIProductVersion "0.1.0.0"
 VIAddVersionKey "FileDescription" "Instalador do MigrateX Desktop"
 VIAddVersionKey "ProductName" "MigrateX Desktop"
@@ -29,6 +29,11 @@ Section "Aplicativo"
   SetShellVarContext current
   SetOutPath "$INSTDIR"
   File "${RECURSOS}\bin\MigrateX.exe"
+!ifdef PG18
+  SetCompress off
+  File /oname=postgresql-18.7-4-windows-x64-binaries.zip "${PG18}"
+  SetCompress auto
+!endif
   WriteUninstaller "$INSTDIR\Desinstalar.exe"
   ${GetParameters} $0
   ${GetOptions} $0 "/Extrair" $1
@@ -43,6 +48,7 @@ Section "Aplicativo"
 SectionEnd
 Section "Uninstall"
   SetShellVarContext current
+  Delete "$INSTDIR\postgresql-18.7-4-windows-x64-binaries.zip"
   Delete "$INSTDIR\MigrateX.exe"
   Delete "$INSTDIR\Desinstalar.exe"
   Delete "$SMPROGRAMS\MigrateX Desktop.lnk"
