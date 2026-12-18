@@ -133,8 +133,11 @@ export function Compatibilidade({
       {r && (
         <>
           <Alert severity={r.Estado === "Incompatible" ? "error" : "warning"}>
-            Resultado · {niveis[r.Estado]}. Esta avaliação não autoriza um
-            upgrade.
+            {r.Estrategia?.Automatica === "preparar-oids"
+              ? "A restauração direta é incompatível. Revise a preparação em cópias antes de gerar o plano."
+              : "Resultado · " +
+                niveis[r.Estado] +
+                ". Esta avaliação não autoriza um upgrade."}
           </Alert>
           <Typography variant="caption">
             Origem {r.Origem} · Destino {r.Destino} · Inventário {r.Analise}

@@ -2,6 +2,10 @@ import { Planejador } from "./planejador";
 import type { Op } from "./api";
 import {
   Alert,
+  Accordion,
+  AccordionSummary,
+  AccordionDetails,
+  TextField,
   Button,
   FormControlLabel,
   LinearProgress,
@@ -16,6 +20,11 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { local, resultado } from "./desktop";
 
 export type Recomendacao = {
+  Correcao?: {
+    Tabelas: string[];
+    Dependencias: string[];
+    Indicios: string[];
+  } | null;
   Formato: string;
   Origem: string;
   Destino: string;
@@ -41,6 +50,7 @@ export function Estrategia({
   bloqueado: boolean;
 }) {
   const cache = useQueryClient();
+  const [busca, buscar] = useState("");
   const [valor, mudar] = useState(r?.Escolha || "auto");
   const salvar = useMutation({
     mutationFn: () => resultado<string>(local().EscolherEstrategia(id, valor)),
@@ -63,6 +73,80 @@ export function Estrategia({
         <Typography variant="body2">
           {r.Formato} · PostgreSQL {r.Origem} → {r.Destino}
         </Typography>
+        {r.Correcao && (
+          <>
+            <Alert severity="warning">
+              {r.Correcao.Tabelas.length} tabelas usam OIDs de sistema. A
+              restauração direta continua bloqueada. Verifique consultas
+              externas, SQL dinâmico e integrações. Se usam esses valores,
+              preserve-os em coluna explícita antes de migrar e confira se o
+              backup contém os valores originais.
+            </Alert>
+            {!!r.Correcao.Dependencias?.length && (
+              <Alert severity="error">
+                Remoção bloqueada por dependência, herança ou objeto especial.
+                <Typography
+                  component="pre"
+                  sx={{
+                    whiteSpace: "pre-wrap",
+                    maxHeight: 180,
+                    overflow: "auto",
+                  }}
+                >
+                  {r.Correcao.Dependencias.join("\n")}
+                </Typography>
+              </Alert>
+            )}
+            {!!r.Correcao.Indicios?.length && (
+              <Alert severity="warning">
+                Rotinas com a palavra oid · indícios para revisão manual, sem
+                confirmação de dependência
+                <Typography
+                  component="pre"
+                  sx={{
+                    whiteSpace: "pre-wrap",
+                    maxHeight: 180,
+                    overflow: "auto",
+                  }}
+                >
+                  {r.Correcao.Indicios.join("\n")}
+                </Typography>
+              </Alert>
+            )}
+            <Accordion>
+              <AccordionSummary>
+                Revisar tabelas e SQL proposto · {r.Correcao.Tabelas.length}
+              </AccordionSummary>
+              <AccordionDetails>
+                <TextField
+                  size="small"
+                  label="Filtrar tabelas"
+                  value={busca}
+                  onChange={(e) => buscar(e.target.value)}
+                />
+                <Typography variant="body2">
+                  Apenas para revisão. O filtro não altera o escopo. A correção
+                  é transacional e abrange todas as tabelas da cópia.
+                </Typography>
+                <Typography
+                  component="pre"
+                  tabIndex={0}
+                  sx={{
+                    fontFamily: "monospace",
+                    overflow: "auto",
+                    maxHeight: 260,
+                  }}
+                >
+                  {r.Correcao.Tabelas.filter((t) =>
+                    t.toLowerCase().includes(busca.toLowerCase()),
+                  )
+                    .map((t) => "ALTER TABLE ONLY " + t + " SET WITHOUT OIDS;")
+                    .join("\n") || "Nenhuma tabela encontrada"}
+                </Typography>
+              </AccordionDetails>
+            </Accordion>
+          </>
+        )}
         {r.Automatica ? (
           <Alert severity="info">
             Recomendação · {titulo(r.Automatica)}. A escolha é uma preferência
@@ -145,6 +229,7 @@ export function Estrategia({
         {salvar.error && <Alert severity="error">{String(salvar.error)}</Alert>}
         {r.Automatica && (
           <Planejador
+            preparar={r.Automatica === "preparar-oids"}
             id={id}
             itens={itens}
             preferencia={r.Escolha}

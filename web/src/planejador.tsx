@@ -48,13 +48,16 @@ export function Planejador({
   id,
   itens,
   preferencia,
+  preparar,
   bloqueado,
 }: {
   id: string;
   itens: Op[];
   preferencia: string;
+  preparar: boolean;
   bloqueado: boolean;
 }) {
+  const [frase, digitar] = useState("");
   const cache = useQueryClient();
   const [escolha, selecionar] = useState("");
   const historico = itens.filter(
@@ -93,9 +96,14 @@ export function Planejador({
   const solicitar = useMutation({
     mutationFn: (plano: string) =>
       resultado(
-        local().PlanejarBackup(id, plano, plano ? "APROVAR " + plano : ""),
+        local().PlanejarBackup(
+          id,
+          plano,
+          plano ? "APROVAR " + plano : preparar ? frase : "",
+        ),
       ),
     onSuccess: async () => {
+      digitar("");
       selecionar("");
       await cache.invalidateQueries({ queryKey: ["studio"] });
     },
@@ -112,16 +120,34 @@ export function Planejador({
       <Typography variant="h3">Plano de atualização</Typography>
       <Typography variant="body2">
         A simulação verifica o arquivo, os ambientes e os recursos disponíveis.
-        Salve mudanças na estratégia antes de gerar um plano. Nenhum banco será
-        atualizado.
+        Salve mudanças na estratégia antes de gerar um plano. A simulação
+        preserva os ambientes de origem e destino.
       </Typography>
+      {preparar && (
+        <>
+          <Alert severity="warning">
+            Confirme que revisou as dependências e que os OIDs não são usados. O
+            ensaio executará o backup em cópias temporárias, descartará os OIDs
+            de sistema na cópia e tentará restaurar no ambiente de teste. Use
+            apenas backups confiáveis. A execução no destino ainda exigirá
+            aprovação separada.
+          </Alert>
+          <TextField
+            label="Autorizar preparação em cópias"
+            helperText={"Digite PREPARAR " + id}
+            value={frase}
+            disabled={ocupado}
+            onChange={(e) => digitar(e.target.value)}
+          />
+        </>
+      )}
       <Button
         variant="contained"
         sx={{ alignSelf: "start" }}
-        disabled={ocupado}
+        disabled={ocupado || (preparar && frase !== "PREPARAR " + id)}
         onClick={() => solicitar.mutate("")}
       >
-        Gerar plano e simular
+        {preparar ? "Ensaiar correção e gerar plano" : "Gerar plano e simular"}
       </Button>
       {atual && !atual.Fim && (
         <>
@@ -178,7 +204,7 @@ export function Planejador({
           </Typography>
           <Typography variant="caption">
             Tempo e memória necessários sem estimativa confiável. Confira também
-            os limites de armazenamento do Docker.
+            os limites de armazenamento do ambiente.
           </Typography>
           <Typography variant="subtitle2">Resultado da simulação</Typography>
           {p.Simulacao.map((s) => (
