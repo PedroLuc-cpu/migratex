@@ -76,7 +76,7 @@ func (s *Servidor) RestaurarBackup(id, confirmacao string) Resposta {
 
 // ListaStudio mantém os inventários fora da listagem e dos eventos de progresso.
 func (s *Servidor) ListaStudio() Resposta {
-	linhas, e := s.db.Query(`SELECT json_remove(registro,'$.Resultado') FROM operacoes WHERE json_extract(registro,'$.Tipo') IN ('importar-backup','restaurar-backup','analisar-backup','ambiente-origem','ambiente-destino','ambiente-baixar','compatibilidade-backup','plano-backup','aprovar-backup','executar-backup') ORDER BY rowid DESC`)
+	linhas, e := s.db.Query(`SELECT json_remove(registro,'$.Resultado') FROM operacoes WHERE json_extract(registro,'$.Tipo') IN ('importar-backup','restaurar-backup','analisar-backup','ambiente-origem','ambiente-destino','ambiente-baixar','compatibilidade-backup','plano-backup','aprovar-backup','executar-backup','validar-backup','exportar-backup') ORDER BY rowid DESC`)
 	if e != nil {
 		return recusar(500, "Falha ao consultar o Studio")
 	}

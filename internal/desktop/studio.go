@@ -105,3 +105,24 @@ func (d *Servicos) ExecutarBackup(id, confirmacao string) api.Resposta {
 	}
 	return d.s.ExecutarBackup(id, confirmacao)
 }
+
+func (d *Servicos) RelatorioFinal(id string) api.Resposta { return d.s.RelatorioFinal(id) }
+func (d *Servicos) ValidarBackup(id string, exportar bool) api.Resposta {
+	var caminho string
+	if exportar {
+		var e error
+		caminho, e = w.SaveFileDialog(d.ctx, w.SaveDialogOptions{Title: "Exportar banco atualizado em arquivo novo", DefaultFilename: "atualizado.dump", Filters: []w.FileFilter{{DisplayName: "PostgreSQL Custom", Pattern: "*.dump"}}})
+		if e != nil {
+			return api.Resposta{Codigo: 500, Erro: "Falha ao selecionar destino"}
+		}
+		if caminho == "" {
+			return api.Resposta{Codigo: 200}
+		}
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.ctx.Err() != nil {
+		return api.Resposta{Codigo: 409, Erro: "Aplicativo em encerramento"}
+	}
+	return d.s.ValidarBackup(id, caminho)
+}
