@@ -15,7 +15,11 @@ const exe = resolve("../bin/mx-ensaio.exe");
 if (process.env.MIGRATEX_STUDIO_E2E === "1")
   writeFileSync(
     join(pasta, "exemplo.sql"),
-    "--\n-- PostgreSQL database dump\n--\nCREATE TABLE clientes_ensaio(id int primary key); INSERT INTO clientes_ensaio VALUES (742819);\n-- PostgreSQL database dump complete\n",
+    "--\n-- PostgreSQL database dump\n--\nCREATE TABLE clientes_ensaio(id int primary key); " +
+      (process.env.MIGRATEX_OIDS_E2E === "1"
+        ? "DO $$ BEGIN IF current_setting('server_version_num')::int < 120000 THEN EXECUTE 'ALTER TABLE clientes_ensaio SET WITH OIDS'; END IF; END $$;\n"
+        : "") +
+      "INSERT INTO clientes_ensaio VALUES (742819);\n-- PostgreSQL database dump complete\n",
   );
 async function sessao(esperado) {
   const resultado = join(pasta, "resultado.txt");
@@ -31,7 +35,7 @@ async function sessao(esperado) {
         "--disable-background-timer-throttling --disable-renderer-backgrounding",
     },
   });
-  const prazo = setTimeout(() => processo.kill(), 320000);
+  const prazo = setTimeout(() => processo.kill(), 620000);
   const [codigo] = await once(processo, "exit");
   clearTimeout(prazo);
   assert.equal(codigo, 0);

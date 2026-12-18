@@ -5,6 +5,7 @@ package desktop
 import (
 	"context"
 	"github.com/pedroluc-cpu/migratex/internal/api"
+	"github.com/pedroluc-cpu/migratex/internal/studio"
 	w "github.com/wailsapp/wails/v2/pkg/runtime"
 	"os"
 	"path/filepath"
@@ -17,6 +18,15 @@ const instancia = "576e7732-95c7-4ec7-bc97-bab096d5463c"
 func (d *Servicos) EnsaioStudio() api.Resposta {
 	if os.Getenv("MIGRATEX_STUDIO_E2E") != "1" {
 		return api.Resposta{Codigo: 204}
+	}
+	if pasta := os.Getenv("MIGRATEX_ZIPS"); pasta != "" {
+		for _, v := range []struct{ serie, arquivo string }{{"18", "mxpg-18.7-4.zip"}, {"9.3", "mxpg-9.3.25-1.zip"}} {
+			if e := studio.InstalarRuntime(d.ctx, v.serie, filepath.Join(pasta, v.arquivo), func(string) {}); e != nil {
+				return api.Resposta{Codigo: 500, Erro: e.Error()}
+			}
+		}
+	} else if e := studio.SelecionarRuntime(d.ctx, true); e != nil {
+		return api.Resposta{Codigo: 500, Erro: e.Error()}
 	}
 	return d.s.ImportarBackup(filepath.Join(os.Getenv("LOCALAPPDATA"), "exemplo.sql"))
 }
@@ -35,13 +45,13 @@ func aoCarregar(ctx context.Context) {
 		select {
 		case <-fim:
 			return
-		case <-time.After(300 * time.Second):
+		case <-time.After(600 * time.Second):
 			w.Quit(ctx)
 		}
 	}()
 	w.WindowExecJS(ctx, `(async()=>{
 const pausa=()=>new Promise(r=>setTimeout(r,120))
-async function esperar(fn){for(let i=0,inicio=Date.now();Date.now()-inicio<90000;i++){const el=fn();if(el)return el;await pausa()}throw Error("Não encontrado: "+fn.toString()+" "+document.body.innerText.slice(-1150))}
+async function esperar(fn){for(let i=0,inicio=Date.now();Date.now()-inicio<200000;i++){const el=fn();if(el)return el;await pausa()}throw Error("Não encontrado: "+fn.toString()+" "+document.body.innerText.slice(-1150))}
 const texto=t=>esperar(()=>Array.from(document.querySelectorAll('button,span,a,h1,h2')).find(e=>e.offsetWidth&&e.textContent.trim()===t))
 try{
 await texto("Visão geral")
@@ -71,7 +81,14 @@ document.querySelector('nav a[href="#/"]').click()
 const antes=await servico.ListaStudio()
 if(!antes.Valor.length)await texto('Nenhuma operação registrada')
 const importado=perfis.Valor.length?null:await servico.EnsaioStudio()
-document.querySelector('nav a[href="#/studio"]').click()
+if(importado?.Codigo>=400)throw Error(importado.Erro)
+ if(antes.Valor.length&&(await servico.Runtimes()).Valor.Nativo){
+ for(const op of antes.Valor.filter(o=>["restaurar-backup","ambiente-origem","ambiente-destino"].includes(o.Tipo)&&o.Estado==="Completed")){
+ const resposta=await servico.Inspecionar(op.ID,{Acao:"iniciar",Tempo:60})
+ if(resposta.Valor!=="Available")throw Error(JSON.stringify(resposta))
+ }
+ }
+ document.querySelector('nav a[href="#/studio"]').click()
 await texto("Database Migration Studio")
 if(importado?.Codigo===202){
 await esperar(()=>document.body.innerText.includes("Validação parcial"))
@@ -82,7 +99,7 @@ campo.dispatchEvent(new Event("input",{bubbles:true}))
 ;(await esperar(()=>Array.from(document.querySelectorAll('[role="dialog"] button')).find(el=>el.textContent.includes("Restaurar em isolamento")&&!el.disabled))).click()
 }
 if(antes.Valor.length||importado?.Codigo===202){
-await esperar(()=>document.body.innerText.includes("clientes_ensaio"))
+await esperar(()=>{if(document.body.innerText.includes("falha ou excesso de metadados"))throw Error("Falha no inventário");return document.body.innerText.includes("clientes_ensaio")})
 await esperar(()=>document.body.innerText.includes('Objetos por categoria')||document.body.innerText.includes('Reconectar')&&document.body.innerText.includes('Error:'))
 if(!document.body.innerText.includes('Objetos por categoria'))throw Error(document.body.innerText.slice(-1050))
 if(antes.Valor.length){
@@ -136,13 +153,22 @@ await esperar(()=>document.body.innerText.includes(origem.Valor.ID)&&document.qu
 ;(await esperar(()=>Array.from(document.querySelectorAll("button")).find(b=>b.textContent==="Analisar compatibilidade"&&!b.disabled))).click()
 await esperar(()=>document.body.textContent.includes("Versões dos ambientes")&&document.body.textContent.includes("Extensão · plpgsql"))
 await controlesLivres()
-await esperar(()=>document.body.textContent.includes("Recomendação · Restauração lógica · psql"))
+const legado=document.body.textContent.includes("Preparação sem OIDs")
+if(!legado)await esperar(()=>document.body.textContent.includes("Recomendação · Restauração lógica · psql"))
 const relatorio=(await servico.ListaStudio()).Valor.find(o=>o.Tipo==="compatibilidade-backup")
 if((await servico.EscolherEstrategia(relatorio.ID,"physical")).Codigo!==400)throw Error("Estratégia física aceita para SQL")
+if(legado){
+if((await servico.PlanejarBackup(relatorio.ID,"","")).Codigo!==400)throw Error("Preparação sem confirmação")
+const campo=await esperar(()=>Array.from(document.querySelectorAll("label")).find(l=>l.textContent==="Autorizar preparação em cópias")?.control)
+Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(campo,"PREPARAR "+relatorio.ID)
+campo.dispatchEvent(new Event("input",{bubbles:true}))
+await clicarPlano("Ensaiar correção e gerar plano")
+}else{
 ;(await esperar(()=>document.querySelector('input[value="redump"]:not(:disabled)'))).click()
 ;(await esperar(()=>Array.from(document.querySelectorAll('button')).find(b=>b.textContent==="Salvar estratégia"&&!b.disabled))).click()
 await esperar(()=>document.body.textContent.includes("Preferência salva · Reexportação lógica"))
 await clicarPlano("Gerar plano e simular")
+}
 await esperar(()=>document.body.textContent.includes("Resultado da simulação"))
 await controlesLivres()
 const plano=(await servico.ListaStudio()).Valor.find(o=>o.Tipo==="plano-backup")
@@ -169,17 +195,26 @@ if((await servico.ExecutarBackup(plano.ID,"EXECUTAR "+plano.ID)).Codigo!==409)th
 }else{
 const origem=antes.Valor.find(o=>o.Tipo==="ambiente-origem"&&o.Estado==="Completed")
 await esperar(()=>document.body.textContent.includes("Versões dos ambientes"))
-await esperar(()=>document.body.textContent.includes("Preferência salva · Reexportação lógica"))
+await esperar(()=>document.body.textContent.includes("Preferência salva · Reexportação lógica")||document.body.textContent.includes("Preparação sem OIDs"))
 await esperar(()=>document.body.textContent.includes("Plano aprovado em"))
 await esperar(()=>document.body.textContent.includes("Atualização executada."))
 await controlesLivres()
 await esperar(()=>document.body.textContent.includes("Validação concluída com ressalvas"))
-if((await servico.Inspecionar(origem.ID,{Acao:"remover",Confirmacao:origem.ID})).Valor!=="Removed")throw Error("Origem não removida")
+// A sondagem de estado pode ainda ocupar o worker quando o painel reaparece.
+const remover=async id=>{
+for(let i=0;i<60;i++){
+ const resp=await servico.Inspecionar(id,{Acao:"remover",Confirmacao:id})
+ if(resp.Codigo===409){await pausa();continue}
+ if(resp.Valor!=="Removed")throw Error("Falha ao remover "+JSON.stringify(resp))
+ return
+}
+throw Error("Worker ocupado durante remoção")
+}
+await remover(origem.ID)
 const destino=antes.Valor.find(o=>o.Tipo==="ambiente-destino"&&o.Estado==="Completed")
 if(!destino)throw Error("Destino não persistido")
 await esperar(()=>document.body.innerText.includes(destino.ID)&&document.body.innerText.includes("Parar"))
-const r=await servico.Inspecionar(destino.ID,{Acao:"remover",Confirmacao:destino.ID})
-if(r.Valor!=="Removed")throw Error("Destino não removido")
+await remover(destino.ID)
 }
 }
 if(performance.getEntriesByType('resource').some(e=>e.name.includes('/api/')))throw Error('HTTP inesperado')
