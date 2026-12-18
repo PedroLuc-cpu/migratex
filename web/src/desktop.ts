@@ -16,6 +16,8 @@ interface Nativo {
   RiscosBackup: Metodo;
   EscolherEstrategia: Metodo;
   ExecutarBackup: Metodo;
+  ValidarBackup: Metodo;
+  RelatorioFinal: Metodo;
   PlanejarBackup: Metodo;
   PlanoBackup: Metodo;
   PrepararAmbiente: Metodo;

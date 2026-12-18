@@ -1,3 +1,4 @@
+import { ValidacaoBackup } from "./validacaoBackup";
 import { useState } from "react";
 import {
   Alert,
@@ -278,10 +279,11 @@ export function Planejador({
                     </Alert>
                   )}
                   {x.Estado === "Completed" && (
-                    <Alert severity="info">
-                      Atualização executada. A validação detalhada de objetos e
-                      dados está pendente.
-                    </Alert>
+                    <ValidacaoBackup
+                      execucao={x.ID}
+                      itens={itens}
+                      ocupado={ocupado}
+                    />
                   )}
                   <Accordion>
                     <AccordionSummary expandIcon={<ChevronDown />}>

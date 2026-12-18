@@ -157,12 +157,15 @@ export default function Studio({
     const cancelar = [
       "OperationStarted",
       "OperationProgress",
+      "OperationWarning",
       "OperationCompleted",
       "OperationFailed",
       "OperationCancelled",
     ].map((nome) =>
       window.runtime.EventsOn(nome, (op) => {
         if (
+          op.Tipo !== "validar-backup" &&
+          op.Tipo !== "exportar-backup" &&
           op.Tipo !== "executar-backup" &&
           op.Tipo !== "plano-backup" &&
           op.Tipo !== "aprovar-backup" &&
@@ -187,6 +190,8 @@ export default function Studio({
       q.state.data?.some(
         (x) =>
           !x.Fim &&
+          x.Tipo !== "validar-backup" &&
+          x.Tipo !== "exportar-backup" &&
           x.Tipo !== "executar-backup" &&
           x.Tipo !== "plano-backup" &&
           x.Tipo !== "aprovar-backup" &&
