@@ -3,9 +3,10 @@ package studio
 import (
 	"context"
 	"errors"
+	"strings"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/pedroluc-cpu/migratex/internal/catalogo"
-	"strings"
 )
 
 func inventariar(ctx context.Context, tx pgx.Tx) (Inventario, error) {

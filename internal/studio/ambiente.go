@@ -29,14 +29,37 @@ func (r Referencia) localizar(ctx context.Context) (ambiente, bool, error) {
 		return a, false, errors.New("referência local indisponível")
 	}
 	a.id = r.Container
-	b, e := a.rodar(ctx, nil, 512, "inspect", "--type", "container", "--format", `{{.Id}} {{.HostConfig.NetworkMode}} {{index .Config.Labels "migratex.inspecao"}} {{.State.Status}}`, a.id)
+	b, e := a.rodar(ctx, nil, 512, "inspect", "--type", "container", "--format", `{{.Id}} {{.HostConfig.NetworkMode}} {{index .Config.Labels "migratex.inspecao"}} {{.State.Status}} {{index .Config.Labels "migratex.serie"}}`, a.id)
 	prefixo := a.id + " none " + r.ID + " "
 	if e != nil || !strings.HasPrefix(string(b), prefixo) {
 		return a, false, errors.New("ambiente ausente ou identificação divergente")
 	}
-	return a, strings.TrimSpace(string(b)) == prefixo+"running", nil
+	campos := strings.Fields(strings.TrimPrefix(string(b), prefixo))
+	if len(campos) > 1 {
+		a.serie = campos[1]
+	}
+	return a, len(campos) > 0 && campos[0] == "running", nil
 }
 func (r Referencia) Controlar(ctx context.Context, acao string) (string, error) {
+	estado, err := r.controlar(ctx, acao)
+	if acao == "estado" && err != nil && aguardarLeitura(ctx) {
+		return r.controlar(ctx, acao)
+	}
+	return estado, err
+}
+
+// O Docker local pode falhar temporariamente durante uma sondagem.
+// Nunca repetir criação, alteração de estado ou aprovação.
+func aguardarLeitura(ctx context.Context) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case <-time.After(400 * time.Millisecond):
+		return ctx.Err() == nil
+	}
+}
+
+func (r Referencia) controlar(ctx context.Context, acao string) (string, error) {
 	a, ativo, e := r.localizar(ctx)
 	if e != nil {
 		return "Unavailable", e
@@ -58,7 +81,7 @@ func (r Referencia) Controlar(ctx context.Context, acao string) (string, error) 
 	_, e = a.executar(ctx, "pg_isready", "-h", "/tmp", "-d", "analise")
 	if acao == "parar" {
 		if e == nil {
-			_, e = a.executar(ctx, "pg_ctl", "-D", pasta+"/analise", "-w", "stop")
+			_, e = a.executar(ctx, "pg_ctl", "-D", a.pasta()+"/analise", "-w", "stop")
 			if e != nil {
 				return "Unavailable", errors.New("não foi possível parar o PostgreSQL")
 			}
@@ -69,7 +92,7 @@ func (r Referencia) Controlar(ctx context.Context, acao string) (string, error) 
 		return "Stopped", nil
 	}
 	if acao == "iniciar" && e != nil {
-		_, e = a.executar(ctx, "pg_ctl", "-D", pasta+"/analise", "-l", pasta+"/servidor.log", "-o", "-k /tmp -c listen_addresses=''", "-w", "start")
+		_, e = a.executar(ctx, "pg_ctl", "-D", a.pasta()+"/analise", "-l", a.pasta()+"/servidor.log", "-o", "-k /tmp -c listen_addresses=''", "-w", "start")
 	}
 	if e != nil {
 		return "Unavailable", errors.New("PostgreSQL indisponível")

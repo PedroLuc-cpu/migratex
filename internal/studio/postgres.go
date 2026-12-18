@@ -46,20 +46,26 @@ func (l *limite) Write(p []byte) (int, error) {
 	return n, nil
 }
 
-type ambiente struct{ docker, id, endpoint string }
+type ambiente struct{ docker, id, endpoint, serie string }
 
 func (a ambiente) rodar(ctx context.Context, entrada io.Reader, maximo int, args ...string) ([]byte, error) {
+	return a.rodarComDiagnostico(ctx, entrada, maximo, io.Discard, args...)
+}
+func (a ambiente) rodarComDiagnostico(ctx context.Context, entrada io.Reader, maximo int, diagnostico io.Writer, args ...string) ([]byte, error) {
+	saida := &limite{max: maximo}
+	e := a.processo(ctx, entrada, saida, diagnostico, args...)
+	return saida.Bytes(), e
+}
+func (a ambiente) processo(ctx context.Context, entrada io.Reader, saida, diagnostico io.Writer, args ...string) error {
 	if a.endpoint != "" {
 		args = append([]string{"--host", a.endpoint}, args...)
 	}
 	c := exec.CommandContext(ctx, a.docker, args...)
-	saida := &limite{max: maximo}
 	c.Stdin = entrada
 	c.Stdout = saida
-	c.Stderr = io.Discard
+	c.Stderr = diagnostico
 	c.WaitDelay = 3 * time.Second
-	e := c.Run()
-	return saida.Bytes(), e
+	return c.Run()
 }
 func (a ambiente) executar(ctx context.Context, args ...string) ([]byte, error) {
 	return a.rodar(ctx, nil, 4<<20, append([]string{"exec", a.id}, args...)...)
@@ -91,7 +97,11 @@ type Retencao struct {
 }
 
 func isolar(ctx context.Context, tamanho int64, fn func(ambiente) error, reter ...Retencao) (erro error) {
+	return isolarImagem(ctx, tamanho, fn, imagem, "", reter...)
+}
+func isolarImagem(ctx context.Context, tamanho int64, fn func(ambiente) error, imagem, serie string, reter ...Retencao) (erro error) {
 	a, e := motor(ctx)
+	a.serie = serie
 	if e != nil {
 		return e
 	}
@@ -103,12 +113,12 @@ func isolar(ctx context.Context, tamanho int64, fn func(ambiente) error, reter .
 	if len(reter) == 0 {
 		args = append(args, "--rm", imagem, "7500")
 	} else {
-		args = append(args, "--label", "migratex.inspecao="+reter[0].ID, imagem, "infinity")
+		args = append(args, "--label", "migratex.inspecao="+reter[0].ID, "--label", "migratex.serie="+serie, imagem, "infinity")
 	}
 	id, e := a.rodar(ctx, nil, 128, args...)
 	a.id = strings.TrimSpace(string(id))
 	if e != nil || !regexp.MustCompile("^[a-f0-9]{64}$").MatchString(a.id) {
-		return errors.New("não foi possível iniciar o ambiente. Confira o Docker e execute docker pull postgres:18-bookworm")
+		return errors.New("não foi possível iniciar o ambiente. Confira o Docker e a imagem selecionada")
 	}
 	defer func() {
 		if len(reter) > 0 && erro == nil {
@@ -125,7 +135,7 @@ func isolar(ctx context.Context, tamanho int64, fn func(ambiente) error, reter .
 			return e
 		}
 	}
-	espaco, e := a.executar(ctx, "df", "-B1", "--output=avail", pasta)
+	espaco, e := a.executar(ctx, "df", "-B1", "--output=avail", a.pasta())
 	partes := strings.Fields(string(espaco))
 	if e != nil || len(partes) != 2 {
 		return errors.New("não foi possível medir o espaço do Docker")
@@ -140,7 +150,7 @@ func (a ambiente) enviar(ctx context.Context, f fonte, avisar func(string)) (str
 	r, w := io.Pipe()
 	fim := make(chan error, 1)
 	go func() {
-		_, e := a.rodar(ctx, r, 0, "exec", "-i", a.id, "tar", "--no-same-owner", "-xf", "-", "-C", pasta)
+		_, e := a.rodar(ctx, r, 0, "exec", "-i", a.id, "tar", "--no-same-owner", "-xf", "-", "-C", a.pasta())
 		r.CloseWithError(e)
 		fim <- e
 	}()
@@ -153,7 +163,7 @@ func (a ambiente) enviar(ctx context.Context, f fonte, avisar func(string)) (str
 }
 
 func Importar(ctx context.Context, caminho string, avisar func(string)) (Backup, error) {
-	f, e := identificar(caminho)
+	f, e := identificar(ctx, caminho)
 	if e != nil {
 		return f.Backup, e
 	}
@@ -163,6 +173,21 @@ func Importar(ctx context.Context, caminho string, avisar func(string)) (Backup,
 		return f.Backup, e
 	}
 	f.Validacao = "RequiresManualIntervention"
+	if f.Formato == "SQL Cluster" {
+		f.Diagnostico = "Script de cluster. Pode incluir bancos, papéis e segredos. A restauração de um banco individual está bloqueada."
+		avisar(f.Diagnostico)
+		return f.Backup, nil
+	}
+	if f.Formato == "SQL" {
+		f.Diagnostico = "Cabeçalho e marcador final conferidos. Conteúdo, compatibilidade e completude não comprovados."
+		f.Validacao = "Warning"
+		avisar(f.Diagnostico)
+		return f.Backup, nil
+	}
+	if f.Categoria == "Físico" {
+		avisar(f.Diagnostico)
+		return f.Backup, nil
+	}
 	e = isolar(ctx, f.Bytes, func(a ambiente) error {
 		avisar("Conferindo a cópia isolada")
 		soma, e := a.enviar(ctx, f, avisar)
@@ -173,24 +198,16 @@ func Importar(ctx context.Context, caminho string, avisar func(string)) (Backup,
 			return errors.New("backup alterado durante a importação")
 		}
 		f.Validacao = "Invalid"
-		if f.Formato == "SQL" {
-			fim, e := a.executar(ctx, "tail", "-c", "4096", copia)
-			if e != nil || !bytes.Contains(fim, []byte("-- PostgreSQL database dump complete")) {
-				return errors.New("dump SQL incompleto. Confira a exportação")
-			}
-			f.Validacao = "Warning"
-			avisar("Cabeçalho e término encontrados. A execução do SQL exige confirmação.")
-			return nil
-		}
 		avisar("Lendo catálogo e verificando conteúdo com pg_restore 18")
 		lista, e := a.executar(ctx, "pg_restore", "--list", copia)
 		if e != nil {
 			return errors.New("pg_restore não reconheceu o catálogo ou a versão do backup")
 		}
-		f.Versao = versao(lista)
+		f.lerVersoes(lista, "Catálogo do pg_restore")
 		if _, e = a.executar(ctx, "pg_restore", "--file=/dev/null", copia); e != nil {
 			return errors.New("conteúdo incompleto ou incompatível com pg_restore 18")
 		}
+		f.Diagnostico = "Catálogo e leitura do arquivo verificados pelo pg_restore 18. Restauração ainda não testada."
 		f.Validacao = "Valid"
 		return nil
 	})
@@ -199,8 +216,8 @@ func Importar(ctx context.Context, caminho string, avisar func(string)) (Backup,
 
 func Restaurar(ctx context.Context, caminho string, b Backup, avisar func(string), reter ...Retencao) (Inventario, error) {
 	var inv Inventario
-	f, e := identificar(caminho)
-	if e != nil || f.Formato != b.Formato || f.Bytes != b.Bytes || b.SHA256 == "" || (b.Validacao != "Valid" && b.Validacao != "Warning") {
+	f, e := identificar(ctx, caminho)
+	if e != nil || f.Categoria != "Lógico" || f.Formato != b.Formato || f.Bytes != b.Bytes || b.SHA256 == "" || (b.Validacao != "Valid" && b.Validacao != "Warning") {
 		return inv, errors.New("reimporte o backup antes de restaurar")
 	}
 	avisar("Preparando PostgreSQL sem rede")
@@ -212,23 +229,11 @@ func Restaurar(ctx context.Context, caminho string, b Backup, avisar func(string
 		if soma != b.SHA256 {
 			return errors.New("SHA-256 divergente. Nenhum SQL executado")
 		}
-		dados := pasta + "/analise"
-		for _, args := range [][]string{
-			{"initdb", "-D", dados, "--auth-local=trust", "--auth-host=reject", "-E", "UTF8", "--locale=C"},
-			{"pg_ctl", "-D", dados, "-l", pasta + "/servidor.log", "-o", "-k /tmp -c listen_addresses=''", "-w", "start"},
-			{"createdb", "-h", "/tmp", "analise"},
-		} {
-			if _, e = a.executar(ctx, args...); e != nil {
-				return errors.New("não foi possível preparar o PostgreSQL de análise")
-			}
+		if e = a.inicializar(ctx); e != nil {
+			return e
 		}
-		avisar("Restaurando em banco novo")
-		args := []string{"pg_restore", "-h", "/tmp", "-d", "analise", "--no-owner", "--no-privileges", "--exit-on-error", copia}
-		if f.Formato == "SQL" {
-			args = []string{"psql", "-X", "-h", "/tmp", "-d", "analise", "-v", "ON_ERROR_STOP=1", "-f", copia}
-		}
-		if _, e = a.executar(ctx, args...); e != nil {
-			return errors.New("restauração falhou. Confira versão, espaço, extensões e papéis exigidos pelo dump")
+		if e = a.carregar(ctx, f, avisar); e != nil {
+			return e
 		}
 		avisar("Consultando o catálogo restaurado")
 		consultar := func(sql string) ([]byte, error) {
@@ -266,4 +271,33 @@ func Restaurar(ctx context.Context, caminho string, b Backup, avisar func(string
 		return nil
 	}, reter...)
 	return inv, e
+}
+
+func (a ambiente) inicializar(ctx context.Context) error {
+	pasta := a.pasta()
+	dados := pasta + "/analise"
+	for _, args := range [][]string{
+		{"initdb", "-D", dados, "--auth-local=trust", "--auth-host=reject", "-E", "UTF8", "--locale=C"},
+		{"pg_ctl", "-D", dados, "-l", pasta + "/servidor.log", "-o", "-k /tmp -c listen_addresses=''", "-w", "start"},
+		{"createdb", "-h", "/tmp", "analise"},
+	} {
+		if _, e := a.executar(ctx, args...); e != nil {
+			return errors.New("não foi possível preparar o PostgreSQL de análise")
+		}
+	}
+
+	return nil
+}
+func (a ambiente) carregar(ctx context.Context, f fonte, avisar func(string)) error {
+	copia := a.pasta() + "/backup"
+	avisar("Restaurando em banco novo")
+	args := []string{"pg_restore", "-h", "/tmp", "-d", "analise", "--no-owner", "--no-privileges", "--exit-on-error", copia}
+	if f.Formato == "SQL" {
+		args = []string{"psql", "-X", "-h", "/tmp", "-d", "analise", "-v", "ON_ERROR_STOP=1", "-f", copia}
+	}
+	if _, e := a.executar(ctx, args...); e != nil {
+		return errors.New("restauração falhou. Confira versão, espaço, extensões e papéis exigidos pelo dump")
+	}
+
+	return nil
 }
